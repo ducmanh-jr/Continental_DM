@@ -2,9 +2,11 @@ package com.dayspace.app.presentation.screens
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddTask
 import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
@@ -304,31 +307,51 @@ fun PlanSheetRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun GoalStepChecklistItem(
     step: GoalStepItem,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    onLongClick: (() -> Unit)? = null
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onToggle)
+            .then(
+                if (onLongClick != null) {
+                    Modifier.combinedClickable(onClick = onToggle, onLongClick = onLongClick)
+                } else {
+                    Modifier.clickable(onClick = onToggle)
+                }
+            )
             .padding(vertical = 3.dp, horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            imageVector = if (step.done) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+            imageVector = when {
+                step.done -> Icons.Filled.CheckCircle
+                step.failed -> Icons.Filled.Cancel
+                else -> Icons.Filled.RadioButtonUnchecked
+            },
             contentDescription = null,
-            tint = if (step.done) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.primary,
+            tint = when {
+                step.done -> DaySpaceTheme.colors.success
+                step.failed -> MaterialTheme.colorScheme.error
+                else -> MaterialTheme.colorScheme.primary
+            },
             modifier = Modifier.size(16.dp)
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = step.title,
             style = MaterialTheme.typography.bodySmall,
-            color = if (step.done) DaySpaceTheme.colors.textSecondary else DaySpaceTheme.colors.textPrimary,
-            textDecoration = if (step.done) TextDecoration.LineThrough else TextDecoration.None,
+            color = when {
+                step.failed -> MaterialTheme.colorScheme.error
+                step.done -> DaySpaceTheme.colors.textSecondary
+                else -> DaySpaceTheme.colors.textPrimary
+            },
+            textDecoration = if (step.done || step.failed) TextDecoration.LineThrough else TextDecoration.None,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )

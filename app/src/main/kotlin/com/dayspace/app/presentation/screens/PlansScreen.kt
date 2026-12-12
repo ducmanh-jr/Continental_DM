@@ -100,6 +100,7 @@ import com.dayspace.app.domain.model.nextSuggestedTaskTitle
 import com.dayspace.app.domain.model.parsedSteps
 import com.dayspace.app.domain.model.scheduledDaysSet
 import com.dayspace.app.domain.model.withProgressPercent
+import com.dayspace.app.domain.model.withFailedStep
 import com.dayspace.app.domain.model.withToggledStep
 import com.dayspace.app.presentation.DaySpaceUiState
 import com.dayspace.app.presentation.components.PortalDestination
@@ -747,6 +748,7 @@ fun PlansScreen(
                                                 overflowGoal = focusGoal
                                             },
                                             onToggleStep = { idx -> onSaveGoal(focusGoal.withToggledStep(idx)) },
+                                            onMarkStepFailed = { idx -> onSaveGoal(focusGoal.withFailedStep(idx, true)) },
                                             onMoreClick = { overflowGoal = focusGoal }
                                         )
                                     }
@@ -986,30 +988,6 @@ fun PlansScreen(
                         contentPadding = PaddingValues(top = 6.dp, bottom = 104.dp)
                     ) {
                         item(key = "habits_header") {
-                            val contributionSummary = remember(
-                                state.tasks,
-                                state.journals,
-                                state.habitRecords,
-                                state.feedPosts,
-                                state.notes,
-                                today
-                            ) {
-                                buildContributionSummary(
-                                    tasks = state.tasks,
-                                    journals = state.journals,
-                                    habitRecords = state.habitRecords,
-                                    feedPosts = state.feedPosts,
-                                    notes = state.notes,
-                                    weeks = 24,
-                                    today = today,
-                                    zoneId = zoneId
-                                )
-                            }
-                            ContributionHeatmapCard(
-                                summary = contributionSummary,
-                                isEnglish = isEn,
-                                onStartFocus = { mins, stopwatch -> onStartFocusSession(null, mins, stopwatch) }
-                            )
                             if (state.habits.isNotEmpty()) {
                                 TodayHabitSummaryCard(
                                     doneTodayCount = doneTodayCount,

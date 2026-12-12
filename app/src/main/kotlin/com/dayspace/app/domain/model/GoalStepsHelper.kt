@@ -15,7 +15,8 @@ import java.util.Locale
 
 data class GoalStepItem(
     val title: String,
-    val done: Boolean = false
+    val done: Boolean = false,
+    val failed: Boolean = false
 )
 
 fun GoalEntity.parsedSteps(): List<GoalStepItem> {
@@ -24,6 +25,7 @@ fun GoalEntity.parsedSteps(): List<GoalStepItem> {
     val objectRegex = Regex("""\{([^{}]*)\}""")
     val titleRegex = Regex(""""title"\s*:\s*"((?:[^"\\]|\\.)*)"""")
     val doneRegex = Regex(""""done"\s*:\s*(true|false)""")
+    val failedRegex = Regex(""""failed"\s*:\s*(true|false)""")
     return buildList {
         objectRegex.findAll(raw).forEach { match ->
             val body = match.groupValues[1]
@@ -31,7 +33,8 @@ fun GoalEntity.parsedSteps(): List<GoalStepItem> {
             val title = unescapeJsonString(titleMatch.groupValues[1]).trim()
             if (title.isNotEmpty()) {
                 val done = doneRegex.find(body)?.groupValues?.get(1)?.toBooleanStrictOrNull() ?: false
-                add(GoalStepItem(title = title, done = done))
+                val failed = failedRegex.find(body)?.groupValues?.get(1)?.toBooleanStrictOrNull() ?: false
+                add(GoalStepItem(title = title, done = done, failed = failed))
             }
         }
     }
@@ -41,6 +44,7 @@ fun List<GoalStepItem>.toStepsJson(): String {
     val items = mapNotNull { step ->
         val trimmed = step.title.trim()
         if (trimmed.isEmpty()) null
+        else if (step.failed) """{"title":"${escapeJsonString(trimmed)}","done":false,"failed":true}"""
         else """{"title":"${escapeJsonString(trimmed)}","done":${step.done}}"""
     }
     return "[${items.joinToString(",")}]"
@@ -102,7 +106,16 @@ fun GoalEntity.withToggledStep(index: Int): GoalEntity {
     val steps = parsedSteps()
     if (index !in steps.indices) return this
     val updated = steps.mapIndexed { i, step ->
-        if (i == index) step.copy(done = !step.done) else step
+        if (i == index) step.copy(done = !step.done, failed = false) else step
+    }
+    return withSteps(updated)
+}
+
+fun GoalEntity.withFailedStep(index: Int, failed: Boolean = true): GoalEntity {
+    val steps = parsedSteps()
+    if (index !in steps.indices) return this
+    val updated = steps.mapIndexed { i, step ->
+        if (i == index) step.copy(done = false, failed = failed) else step
     }
     return withSteps(updated)
 }

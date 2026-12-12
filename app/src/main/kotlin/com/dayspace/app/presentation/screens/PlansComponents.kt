@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddTask
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
@@ -59,6 +61,8 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -86,6 +90,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -112,6 +117,7 @@ import com.dayspace.app.domain.model.parsedSteps
 import com.dayspace.app.domain.model.scheduledDaysSet
 import com.dayspace.app.domain.model.withProgressPercent
 import com.dayspace.app.domain.model.withSteps
+import com.dayspace.app.domain.model.withFailedStep
 import com.dayspace.app.domain.model.withToggledStep
 import com.dayspace.app.ui.components.AnimatedCheckBurst
 import com.dayspace.app.ui.components.AnimatedCounterText
@@ -1078,6 +1084,7 @@ internal fun FocusGoalHeroCard(
     onCardClick: () -> Unit,
     onCardLongClick: () -> Unit,
     onToggleStep: (Int) -> Unit,
+    onMarkStepFailed: (Int) -> Unit = {},
     onMoreClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1085,7 +1092,7 @@ internal fun FocusGoalHeroCard(
     val reportCelebrationOrigin = LocalCelebrationOrigin.current
     var mainCheckCenter by remember { mutableStateOf<Offset?>(null) }
     val steps = remember(goal.stepsJson) { goal.parsedSteps() }
-    val nextStepIndex = remember(steps) { steps.indexOfFirst { !it.done } }
+    val nextStepIndex = remember(steps) { steps.indexOfFirst { !it.done && !it.failed } }
     val scopeLabel = GoalScope.entries.find { it.name == goal.scope }?.let {
         if (isEnglish) it.labelEn else it.labelVi
     } ?: "Tháng"
@@ -1213,54 +1220,88 @@ internal fun FocusGoalHeroCard(
 
             if (nextStepIndex >= 0) {
                 val nextStep = steps[nextStepIndex]
+                var showStepMenu by remember(nextStepIndex, nextStep.title) { mutableStateOf(false) }
                 Spacer(modifier = Modifier.height(12.dp))
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = DaySpaceTheme.colors.surfaceSubtle,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onToggleStep(nextStepIndex)
-                        }
-                ) {
-                    Row(
+                Box {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = DaySpaceTheme.colors.surfaceSubtle,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                            .clip(RoundedCornerShape(12.dp))
+                            .combinedClickable(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onToggleStep(nextStepIndex)
+                                },
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    showStepMenu = true
+                                }
+                            )
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.RadioButtonUnchecked,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        AnimatedContent(
-                            targetState = nextStep.title,
-                            transitionSpec = {
-                                fadeIn(tween(220)) togetherWith fadeOut(tween(150))
-                            },
-                            modifier = Modifier.weight(1f),
-                            label = "heroNextStep"
-                        ) { label ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.RadioButtonUnchecked,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            AnimatedContent(
+                                targetState = nextStep.title,
+                                transitionSpec = {
+                                    fadeIn(tween(220)) togetherWith fadeOut(tween(150))
+                                },
+                                modifier = Modifier.weight(1f),
+                                label = "heroNextStep"
+                            ) { label ->
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontWeight = FontWeight.Medium,
+                                    color = DaySpaceTheme.colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = label,
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = FontWeight.Medium,
-                                color = DaySpaceTheme.colors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = if (isEnglish) "Done" else "Xong",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (isEnglish) "Done" else "Xong",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary
+                    }
+                    DropdownMenu(
+                        expanded = showStepMenu,
+                        onDismissRequest = { showStepMenu = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text(if (isEnglish) "Mark completed" else "Hoàn thành") },
+                            leadingIcon = {
+                                Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = DaySpaceTheme.colors.success)
+                            },
+                            onClick = {
+                                showStepMenu = false
+                                onToggleStep(nextStepIndex)
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text(if (isEnglish) "Mark failed" else "Thất bại", color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = {
+                                Icon(Icons.Filled.Cancel, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                            },
+                            onClick = {
+                                showStepMenu = false
+                                onMarkStepFailed(nextStepIndex)
+                            }
                         )
                     }
                 }
@@ -1375,6 +1416,10 @@ internal fun GoalDetailModalSheet(
                     onToggle = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onSaveGoal(goal.withToggledStep(idx))
+                    },
+                    onLongClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onSaveGoal(goal.withFailedStep(idx, !step.failed))
                     }
                 )
             }
@@ -1765,6 +1810,53 @@ internal fun MinimalWhiteHabitCard(
                             fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Normal,
                             color = if (isToday) MaterialTheme.colorScheme.primary else DaySpaceTheme.colors.textSecondary
                         )
+                    }
+                }
+            }
+
+            // Dedicated 24-week GitHub-style heatmap for THIS habit only
+            Spacer(modifier = Modifier.height(12.dp))
+            val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+            val emptyScheduledColor = if (isDark) Color(0xFF1E242C) else Color(0xFFEBEDF0)
+            val emptyRestColor = if (isDark) Color(0xFF141920) else Color(0xFFF4F5F7)
+            val doneCellColor = if (isDark) Color(0xFF26A641) else Color(0xFF30A14E)
+            val totalCells = 24 * 7
+            val startDate = remember(today) { today.minusDays((totalCells - 1).toLong()) }
+            val weekColumns = remember(startDate, doneDates, scheduledDays) {
+                (0 until totalCells).map { offset ->
+                    val d = startDate.plusDays(offset.toLong())
+                    val key = d.toString()
+                    when {
+                        key in doneDates -> 2
+                        d.dayOfWeek.value in scheduledDays -> 1
+                        else -> 0
+                    }
+                }.chunked(7)
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(2.5.dp)
+            ) {
+                weekColumns.forEach { week ->
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.5.dp)
+                    ) {
+                        week.forEach { stateCode ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(
+                                        when (stateCode) {
+                                            2 -> doneCellColor
+                                            1 -> emptyScheduledColor
+                                            else -> emptyRestColor
+                                        }
+                                    )
+                            )
+                        }
                     }
                 }
             }
