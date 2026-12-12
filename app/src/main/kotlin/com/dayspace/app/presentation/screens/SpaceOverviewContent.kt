@@ -2,8 +2,8 @@ package com.dayspace.app.presentation.screens
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -56,6 +58,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,8 +68,9 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dayspace.app.data.database.DailyJournalEntity
 import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.data.usage.PhoneUsageRepository
-import com.dayspace.app.domain.model.DailyUsageSummary
+import com.dayspace.app.domain.model.DailySpanEntry
 import com.dayspace.app.domain.model.UtilityFolderType
+import com.dayspace.app.domain.model.WeeklyUsageSummary
 import com.dayspace.app.domain.model.formatUsageDuration
 import com.dayspace.app.presentation.DaySpaceUiState
 import com.dayspace.app.ui.components.StaggeredItemReveal
@@ -106,7 +110,7 @@ fun SpaceOverviewContent(
     val isDark = MaterialTheme.colorScheme.background.red < 0.25f && isSystemInDarkTheme() ||
         MaterialTheme.colorScheme.surface.red < 0.25f
 
-    // Soft Lavender Pastel Palette (adapted cleanly for dark mode too)
+    // Soft Lavender Pastel Palette
     val canvasTint = if (isDark) MaterialTheme.colorScheme.background else Color(0xFFF3F4FC)
     val heroCardBg = if (isDark) Color(0xFF28254A) else Color(0xFFC9C6FF)
     val heroSubCardBg = if (isDark) Color(0xFF35315E) else Color(0xFFE7E5FF)
@@ -118,16 +122,16 @@ fun SpaceOverviewContent(
     val heroMutedColor = if (isDark) Color(0xFFC5C2E8) else Color(0xFF4A4865)
 
     var selectedRange by remember { mutableStateOf(SpaceRangeTab.DAY) }
-    var selectedDayOffset by remember { mutableIntStateOf(0) } // 0 = today, -6..0
+    var selectedDayOffset by remember { mutableIntStateOf(0) } // 0 = today, -5..+1
     var hasUsagePerm by remember { mutableStateOf(PhoneUsageRepository.hasUsageStatsPermission(context)) }
-    var todayUsage by remember { mutableStateOf<DailyUsageSummary?>(null) }
+    var weeklyUsage by remember { mutableStateOf<WeeklyUsageSummary?>(null) }
 
     fun loadUsageIfAllowed() {
         val granted = PhoneUsageRepository.hasUsageStatsPermission(context)
         hasUsagePerm = granted
         if (granted) {
             scope.launch {
-                todayUsage = PhoneUsageRepository.loadDailyUsage(context, dayOffset = 0, isEnglish = isEn)
+                weeklyUsage = PhoneUsageRepository.loadWeeklyUsage(context, isEnglish = isEn)
             }
         }
     }
@@ -177,14 +181,22 @@ fun SpaceOverviewContent(
     val monthIncome = remember(monthExpenses) { monthExpenses.filter { it.isIncome }.sumOf { it.amount } }
     val snippetCount = remember(state.notes) { state.notes.count { it.noteType == "SNIPPET" } }
 
-    val usageCapsuleBars = remember(todayUsage) {
-        val raw = todayUsage?.hourlyMillis ?: List(24) { 0L }
-        val blocks = raw.chunked(4).take(6).map { it.sum().toFloat() }
-        val maxVal = (blocks.maxOrNull() ?: 0f).coerceAtLeast(1f)
-        val labels = listOf("0-4h", "4-8h", "8-12h", "12-16h", "16-20h", "20-24h")
-        labels.mapIndexed { idx, label ->
-            val v = blocks.getOrElse(idx) { 0f }
-            label to (if (v <= 0f) 0.06f else (v / maxVal).coerceIn(0.12f, 1f))
+    // Screen time totals by Day / Week / Month
+    val activeUsageMillis = remember(weeklyUsage, selectedRange, selectedDayOffset, today) {
+        val days = weeklyUsage?.days.orEmpty()
+        when (selectedRange) {
+            SpaceRangeTab.DAY -> {
+                val targetOffset = (-selectedDayOffset).coerceAtLeast(0)
+                if (selectedDayOffset > 0) 0L
+                else days.firstOrNull { it.dayOffset == targetOffset }?.totalMillis ?: 0L
+            }
+            SpaceRangeTab.WEEK -> {
+                days.filter { it.dayOffset in 0..6 }.sumOf { it.totalMillis }
+            }
+            SpaceRangeTab.MONTH -> {
+                val daysInMonthSoFar = today.dayOfMonth
+                days.filter { it.dayOffset in 0 until daysInMonthSoFar }.sumOf { it.totalMillis }
+            }
         }
     }
 
@@ -193,13 +205,12 @@ fun SpaceOverviewContent(
             if (isEn) "EEE, dd MMM yyyy" else "EEEE, dd 'Th'MM yyyy",
             if (isEn) Locale.ENGLISH else Locale.forLanguageTag("vi-VN")
         )
-        val prefix = if (selectedDate == today) (if (isEn) "Today, " else "Hôm nay, ") else ""
         if (selectedDate == today) {
             val shortFmt = DateTimeFormatter.ofPattern(
                 if (isEn) "dd MMM yyyy" else "dd 'Th'MM yyyy",
                 if (isEn) Locale.ENGLISH else Locale.forLanguageTag("vi-VN")
             )
-            prefix + selectedDate.format(shortFmt)
+            (if (isEn) "Today, " else "Hôm nay, ") + selectedDate.format(shortFmt)
         } else {
             selectedDate.format(fmt).replaceFirstChar { it.uppercase() }
         }
@@ -212,7 +223,7 @@ fun SpaceOverviewContent(
         contentPadding = PaddingValues(top = 8.dp, bottom = 100.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Top Search + Range Segmented Pill
+        // Top Search + Range Segmented Pill (Day | Week | Month)
         item(key = "space_top_controls") {
             Column(
                 modifier = Modifier
@@ -249,7 +260,6 @@ fun SpaceOverviewContent(
                     }
                 }
 
-                // Segmented Pill: Day | Week | Month
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -289,7 +299,7 @@ fun SpaceOverviewContent(
             }
         }
 
-        // Card 1: Soft Lavender Hero Card (Date Strip + 3 Bento Mini-Metric Cards)
+        // Card 1: Soft Lavender Hero Card (Date Strip + 2 Bento Mini-Metric Cards: Chi tiêu & Dùng máy)
         item(key = "space_lavender_hero") {
             StaggeredItemReveal(index = 0) {
                 Surface(
@@ -341,7 +351,10 @@ fun SpaceOverviewContent(
                                     modifier = Modifier
                                         .width(42.dp)
                                         .clip(RoundedCornerShape(24.dp))
-                                        .clickable { selectedDayOffset = offset }
+                                        .clickable {
+                                            selectedDayOffset = offset
+                                            selectedRange = SpaceRangeTab.DAY
+                                        }
                                 ) {
                                     Column(
                                         modifier = Modifier.padding(vertical = 8.dp),
@@ -358,9 +371,7 @@ fun SpaceOverviewContent(
                                             modifier = Modifier
                                                 .size(24.dp)
                                                 .clip(CircleShape)
-                                                .background(
-                                                    if (isSelected) Color.White else Color.Transparent
-                                                ),
+                                                .background(if (isSelected) Color.White else Color.Transparent),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(
@@ -377,7 +388,7 @@ fun SpaceOverviewContent(
                             }
                         }
 
-                        // 3 Mini-Metric Sub-Cards inside Hero
+                        // 2 Mini-Metric Sub-Cards inside Hero (Chi tiêu & Dùng máy)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -402,12 +413,16 @@ fun SpaceOverviewContent(
                             LavenderMetricSubCard(
                                 icon = Icons.Filled.PhoneAndroid,
                                 value = if (hasUsagePerm) {
-                                    formatUsageDuration(todayUsage?.totalMillis ?: 0L, isEn)
+                                    formatUsageDuration(activeUsageMillis, isEn)
                                 } else {
                                     if (isEn) "Off" else "Chưa bật"
                                 },
                                 unit = "",
-                                label = if (isEn) "Screen Time" else "Dùng máy",
+                                label = when (selectedRange) {
+                                    SpaceRangeTab.DAY -> if (isEn) "Day Screen Time" else "Dùng máy trong ngày"
+                                    SpaceRangeTab.WEEK -> if (isEn) "Week Screen Time" else "Tổng dùng tuần này"
+                                    SpaceRangeTab.MONTH -> if (isEn) "Month Screen Time" else "Tổng dùng tháng này"
+                                },
                                 cardColor = heroSubCardBg,
                                 chipColor = heroChipBg,
                                 accentColor = accentIndigo,
@@ -422,360 +437,37 @@ fun SpaceOverviewContent(
                                 },
                                 modifier = Modifier.weight(1f)
                             )
-                            LavenderMetricSubCard(
-                                icon = Icons.Filled.Code,
-                                value = snippetCount.toString(),
-                                unit = if (isEn) "items" else "mã",
-                                label = "Snippets",
-                                cardColor = heroSubCardBg,
-                                chipColor = heroChipBg,
-                                accentColor = accentIndigo,
-                                titleColor = heroTitleColor,
-                                mutedColor = heroMutedColor,
-                                onClick = { onOpenFolder(UtilityFolderType.CODE_SNIPPETS) },
-                                modifier = Modifier.weight(1f)
-                            )
                         }
                     }
                 }
             }
         }
 
-        // Card 2: Personal Expenses Card with Subtle Lavender Wave & Circular Progress Ring
-        item(key = "space_expenses_wave_card") {
-            StaggeredItemReveal(index = 1) {
-                    val spendRatio = remember(monthSpent, monthIncome) {
-                    if (monthIncome > 0.0) {
-                        (monthSpent / monthIncome).toFloat().coerceIn(0f, 1f)
-                    } else if (monthSpent > 0.0) {
-                        0.45f
-                    } else {
-                        0f
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(26.dp),
-                    color = cardSurface,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(26.dp))
-                        .clickable { onOpenFolder(UtilityFolderType.EXPENSES) }
-                ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        // Subtle bottom lavender wave
-                        Canvas(
-                            modifier = Modifier
-                                .matchParentSize()
-                        ) {
-                            val w = size.width
-                            val h = size.height
-                            val wave1 = Path().apply {
-                                moveTo(0f, h * 0.52f)
-                                cubicTo(
-                                    w * 0.25f, h * 0.36f,
-                                    w * 0.60f, h * 0.68f,
-                                    w, h * 0.46f
-                                )
-                                lineTo(w, h)
-                                lineTo(0f, h)
-                                close()
-                            }
-                            drawPath(
-                                path = wave1,
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(
-                                        softLavender.copy(alpha = if (isDark) 0.16f else 0.22f),
-                                        softLavender.copy(alpha = if (isDark) 0.28f else 0.42f)
-                                    )
-                                )
-                            )
-                            val wave2 = Path().apply {
-                                moveTo(0f, h * 0.68f)
-                                cubicTo(
-                                    w * 0.35f, h * 0.56f,
-                                    w * 0.72f, h * 0.78f,
-                                    w, h * 0.58f
-                                )
-                                lineTo(w, h)
-                                lineTo(0f, h)
-                                close()
-                            }
-                            drawPath(
-                                path = wave2,
-                                color = softLavender.copy(alpha = if (isDark) 0.18f else 0.28f)
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 18.dp, vertical = 18.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Text(
-                                    text = if (isEn) "Personal Expenses" else "Chi tiêu cá nhân",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = DaySpaceTheme.colors.textPrimary
-                                )
-                                Text(
-                                    text = if (isEn) {
-                                        "${monthExpenses.size} entries · Income +${formatCompactMoney(monthIncome, nf)}đ"
-                                    } else {
-                                        "${monthExpenses.size} giao dịch · Thu +${formatCompactMoney(monthIncome, nf)}đ"
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = DaySpaceTheme.colors.textSecondary
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(20.dp),
-                                        color = if (isDark) Color(0xFF35315E) else Color.White,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(20.dp))
-                                            .clickable { onOpenFolder(UtilityFolderType.EXPENSES) }
-                                    ) {
-                                        Text(
-                                            text = if (isEn) "Open Ledger" else "Mở sổ chi tiêu",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (isDark) Color.White else Color(0xFF19192B),
-                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
-                                        )
-                                    }
-                                    Box(
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .clip(CircleShape)
-                                            .background(if (isDark) Color(0xFF35315E) else Color.White),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.AccountBalanceWallet,
-                                            contentDescription = null,
-                                            tint = accentIndigo,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(modifier = Modifier.width(12.dp))
-
-                            // Circular Progress Gauge
-                            Box(
-                                modifier = Modifier.size(96.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val strokeW = 9.dp.toPx()
-                                    val pad = strokeW / 2f + 2.dp.toPx()
-                                    val arcSize = Size(size.width - pad * 2, size.height - pad * 2)
-                                    val topLeft = Offset(pad, pad)
-                                    drawArc(
-                                        color = if (isDark) Color(0xFF3B3766) else Color(0xFFE5E4F7),
-                                        startAngle = 0f,
-                                        sweepAngle = 360f,
-                                        useCenter = false,
-                                        topLeft = topLeft,
-                                        size = arcSize,
-                                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                                    )
-                                    val sweep = (spendRatio * 360f).coerceAtLeast(if (monthSpent > 0.0) 24f else 0f)
-                                    if (sweep > 0f) {
-                                        drawArc(
-                                            color = accentIndigo,
-                                            startAngle = -90f,
-                                            sweepAngle = sweep,
-                                            useCenter = false,
-                                            topLeft = topLeft,
-                                            size = arcSize,
-                                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                                        )
-                                        val endRad = Math.toRadians((-90f + sweep).toDouble())
-                                        val r = arcSize.width / 2f
-                                        val cx = center.x + (r * cos(endRad)).toFloat()
-                                        val cy = center.y + (r * sin(endRad)).toFloat()
-                                        drawCircle(
-                                            color = accentIndigo,
-                                            radius = 6.dp.toPx(),
-                                            center = Offset(cx, cy)
-                                        )
-                                    }
-                                }
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(
-                                        text = "${formatCompactMoney(monthSpent, nf)}đ",
-                                        style = MaterialTheme.typography.labelLarge.copy(
-                                            fontFeatureSettings = "tnum"
-                                        ),
-                                        fontWeight = FontWeight.Bold,
-                                        color = DaySpaceTheme.colors.textPrimary,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = if (isEn) "Spent" else "Đã chi",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 10.sp,
-                                        color = DaySpaceTheme.colors.textSecondary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Card 3: Screen Time Capsule Bar Chart Card
+        // Card 2: Screen Time Sleep-Wake / Pick-up & Lock 6h-6h Multi-Day Scrollable Rhythm
         item(key = "space_screen_time_stats") {
-            StaggeredItemReveal(index = 2) {
-                Surface(
-                    shape = RoundedCornerShape(26.dp),
-                    color = cardSurface,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp)
-                        .clip(RoundedCornerShape(26.dp))
-                        .clickable {
-                            if (hasUsagePerm) {
-                                onOpenFolder(UtilityFolderType.SCREEN_TIME)
-                            } else {
-                                PhoneUsageRepository.openUsageAccessSettings(context)
-                            }
-                        }
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (isEn) "Screen Time" else "Thời gian sử dụng",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = DaySpaceTheme.colors.textPrimary
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = if (hasUsagePerm) {
-                                        formatUsageDuration(todayUsage?.totalMillis ?: 0L, isEn)
-                                    } else {
-                                        if (isEn) "Enable" else "Cấp quyền"
-                                    },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = accentIndigo,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = accentIndigo,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
-
-                        // Capsule Bar Chart with dashed horizontal lines
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(132.dp)
-                        ) {
-                            val trackColor = if (isDark) Color(0xFF2D2A4A) else Color(0xFFF3F2FC)
-                            val gridColor = DaySpaceTheme.colors.divider.copy(alpha = 0.55f)
-                            val barColor = softLavender
-                            val capColor = if (isDark) Color(0xFF9F9AFF) else Color(0xFFCEC9FF)
-
-                            Canvas(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(bottom = 22.dp)
-                            ) {
-                                val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
-                                listOf(0.1f, 0.4f, 0.7f, 1f).forEach { frac ->
-                                    val y = size.height * frac
-                                    drawLine(
-                                        color = gridColor,
-                                        start = Offset(0f, y),
-                                        end = Offset(size.width, y),
-                                        strokeWidth = 1.dp.toPx(),
-                                        pathEffect = dash
-                                    )
-                                }
-
-                                val count = usageCapsuleBars.size
-                                val slotW = size.width / count
-                                val barW = (slotW * 0.46f).coerceAtMost(28.dp.toPx())
-                                usageCapsuleBars.forEachIndexed { i, (_, frac) ->
-                                    val cx = slotW * i + slotW / 2f
-                                    val left = cx - barW / 2f
-                                    // Background track capsule
-                                    drawRoundRect(
-                                        color = trackColor,
-                                        topLeft = Offset(left, 0f),
-                                        size = Size(barW, size.height),
-                                        cornerRadius = CornerRadius(barW / 2f, barW / 2f)
-                                    )
-                                    // Filled capsule
-                                    val fillH = (size.height * frac).coerceAtLeast(barW)
-                                    val topY = size.height - fillH
-                                    drawRoundRect(
-                                        color = barColor,
-                                        topLeft = Offset(left, topY),
-                                        size = Size(barW, fillH),
-                                        cornerRadius = CornerRadius(barW / 2f, barW / 2f)
-                                    )
-                                    // Subtle 3D top cap
-                                    drawOval(
-                                        color = capColor,
-                                        topLeft = Offset(left, topY),
-                                        size = Size(barW, barW * 0.42f)
-                                    )
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .align(Alignment.BottomCenter),
-                                horizontalArrangement = Arrangement.SpaceAround
-                            ) {
-                                usageCapsuleBars.forEach { (label, _) ->
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 10.sp,
-                                        color = DaySpaceTheme.colors.textSecondary
-                                    )
-                                }
-                            }
+            StaggeredItemReveal(index = 1) {
+                SleepWakeScreenTimeCard(
+                    days = weeklyUsage?.days.orEmpty(),
+                    hasUsagePerm = hasUsagePerm,
+                    activeUsageMillis = activeUsageMillis,
+                    selectedRange = selectedRange,
+                    isEn = isEn,
+                    isDark = isDark,
+                    cardSurface = cardSurface,
+                    accentIndigo = accentIndigo,
+                    softLavender = softLavender,
+                    onClick = {
+                        if (hasUsagePerm) {
+                            onOpenFolder(UtilityFolderType.SCREEN_TIME)
+                        } else {
+                            PhoneUsageRepository.openUsageAccessSettings(context)
                         }
                     }
-                }
+                )
             }
         }
 
-        // Section 4: 2-Column Bento Summary Cards (Code Snippets & Dev Tools)
+        // Card 3: 2-Column Bento Summary Cards (Code Snippets & Dev Tools)
         item(key = "space_tools_header") {
             Text(
                 text = if (isEn) "Developer Workspace" else "Công cụ & Tiện ích",
@@ -786,7 +478,7 @@ fun SpaceOverviewContent(
             )
         }
         item(key = "space_tools_bento") {
-            StaggeredItemReveal(index = 3) {
+            StaggeredItemReveal(index = 2) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -843,7 +535,6 @@ fun SpaceOverviewContent(
                                     )
                                 }
                             }
-                            // Subtle sparkline wave
                             Canvas(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -921,7 +612,6 @@ fun SpaceOverviewContent(
                                     )
                                 }
                             }
-                            // Subtle vertical rhythm strips
                             Canvas(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -938,6 +628,189 @@ fun SpaceOverviewContent(
                                         topLeft = Offset(x, size.height - bh),
                                         size = Size(bw, bh),
                                         cornerRadius = CornerRadius(bw / 2f, bw / 2f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Card 4 (Moved to Bottom): Personal Expenses Card with Subtle Lavender Wave & Circular Progress Ring
+        item(key = "space_expenses_wave_card") {
+            StaggeredItemReveal(index = 3) {
+                val spendRatio = remember(monthSpent, monthIncome) {
+                    if (monthIncome > 0.0) {
+                        (monthSpent / monthIncome).toFloat().coerceIn(0f, 1f)
+                    } else if (monthSpent > 0.0) {
+                        0.45f
+                    } else {
+                        0f
+                    }
+                }
+                Surface(
+                    shape = RoundedCornerShape(26.dp),
+                    color = cardSurface,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .clip(RoundedCornerShape(26.dp))
+                        .clickable { onOpenFolder(UtilityFolderType.EXPENSES) }
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Canvas(modifier = Modifier.matchParentSize()) {
+                            val w = size.width
+                            val h = size.height
+                            val wave1 = Path().apply {
+                                moveTo(0f, h * 0.52f)
+                                cubicTo(w * 0.25f, h * 0.36f, w * 0.60f, h * 0.68f, w, h * 0.46f)
+                                lineTo(w, h)
+                                lineTo(0f, h)
+                                close()
+                            }
+                            drawPath(
+                                path = wave1,
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(
+                                        softLavender.copy(alpha = if (isDark) 0.16f else 0.22f),
+                                        softLavender.copy(alpha = if (isDark) 0.28f else 0.42f)
+                                    )
+                                )
+                            )
+                            val wave2 = Path().apply {
+                                moveTo(0f, h * 0.68f)
+                                cubicTo(w * 0.35f, h * 0.56f, w * 0.72f, h * 0.78f, w, h * 0.58f)
+                                lineTo(w, h)
+                                lineTo(0f, h)
+                                close()
+                            }
+                            drawPath(
+                                path = wave2,
+                                color = softLavender.copy(alpha = if (isDark) 0.18f else 0.28f)
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = if (isEn) "Personal Expenses" else "Chi tiêu cá nhân",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = DaySpaceTheme.colors.textPrimary
+                                )
+                                Text(
+                                    text = if (isEn) {
+                                        "${monthExpenses.size} entries · Income +${formatCompactMoney(monthIncome, nf)}đ"
+                                    } else {
+                                        "${monthExpenses.size} giao dịch · Thu +${formatCompactMoney(monthIncome, nf)}đ"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DaySpaceTheme.colors.textSecondary
+                                )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(20.dp),
+                                        color = if (isDark) Color(0xFF35315E) else Color.White,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .clickable { onOpenFolder(UtilityFolderType.EXPENSES) }
+                                    ) {
+                                        Text(
+                                            text = if (isEn) "Open Ledger" else "Mở sổ chi tiêu",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isDark) Color.White else Color(0xFF19192B),
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                                        )
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isDark) Color(0xFF35315E) else Color.White),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.AccountBalanceWallet,
+                                            contentDescription = null,
+                                            tint = accentIndigo,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            Box(
+                                modifier = Modifier.size(96.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val strokeW = 9.dp.toPx()
+                                    val pad = strokeW / 2f + 2.dp.toPx()
+                                    val arcSize = Size(size.width - pad * 2, size.height - pad * 2)
+                                    val topLeft = Offset(pad, pad)
+                                    drawArc(
+                                        color = if (isDark) Color(0xFF3B3766) else Color(0xFFE5E4F7),
+                                        startAngle = 0f,
+                                        sweepAngle = 360f,
+                                        useCenter = false,
+                                        topLeft = topLeft,
+                                        size = arcSize,
+                                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                                    )
+                                    val sweep = (spendRatio * 360f).coerceAtLeast(if (monthSpent > 0.0) 24f else 0f)
+                                    if (sweep > 0f) {
+                                        drawArc(
+                                            color = accentIndigo,
+                                            startAngle = -90f,
+                                            sweepAngle = sweep,
+                                            useCenter = false,
+                                            topLeft = topLeft,
+                                            size = arcSize,
+                                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                                        )
+                                        val endRad = Math.toRadians((-90f + sweep).toDouble())
+                                        val r = arcSize.width / 2f
+                                        val cx = center.x + (r * cos(endRad)).toFloat()
+                                        val cy = center.y + (r * sin(endRad)).toFloat()
+                                        drawCircle(
+                                            color = accentIndigo,
+                                            radius = 6.dp.toPx(),
+                                            center = Offset(cx, cy)
+                                        )
+                                    }
+                                }
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text(
+                                        text = "${formatCompactMoney(monthSpent, nf)}đ",
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontFeatureSettings = "tnum"
+                                        ),
+                                        fontWeight = FontWeight.Bold,
+                                        color = DaySpaceTheme.colors.textPrimary,
+                                        maxLines = 1
+                                    )
+                                    Text(
+                                        text = if (isEn) "Spent" else "Đã chi",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 10.sp,
+                                        color = DaySpaceTheme.colors.textSecondary
                                     )
                                 }
                             }
@@ -972,6 +845,245 @@ fun SpaceOverviewContent(
 }
 
 @Composable
+private fun SleepWakeScreenTimeCard(
+    days: List<DailySpanEntry>,
+    hasUsagePerm: Boolean,
+    activeUsageMillis: Long,
+    selectedRange: SpaceRangeTab,
+    isEn: Boolean,
+    isDark: Boolean,
+    cardSurface: Color,
+    accentIndigo: Color,
+    softLavender: Color,
+    onClick: () -> Unit
+) {
+    val chartScroll = rememberScrollState()
+    LaunchedEffect(days.size) {
+        if (days.isNotEmpty()) {
+            chartScroll.scrollTo(chartScroll.maxValue)
+        }
+    }
+
+    val trackColor = if (isDark) Color(0xFF2D2A4A) else Color(0xFFF3F2FC)
+    val nightBandColor = if (isDark) Color(0xFF1F1C38) else Color(0xFFECEAFD)
+    val gridColor = DaySpaceTheme.colors.divider.copy(alpha = 0.55f)
+
+    Surface(
+        shape = RoundedCornerShape(26.dp),
+        color = cardSurface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(26.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = if (isEn) "Phone Rhythm (6h–6h)" else "Nhịp dùng máy (6h–6h)",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = DaySpaceTheme.colors.textPrimary
+                    )
+                    Text(
+                        text = if (isEn) {
+                            "Swipe left for history · bold = screen on"
+                        } else {
+                            "Kéo sang trái xem lịch sử · tô đậm = bật máy"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DaySpaceTheme.colors.textSecondary
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = if (hasUsagePerm) {
+                            val prefix = when (selectedRange) {
+                                SpaceRangeTab.DAY -> ""
+                                SpaceRangeTab.WEEK -> if (isEn) "7d: " else "Tuần: "
+                                SpaceRangeTab.MONTH -> if (isEn) "Mo: " else "Tháng: "
+                            }
+                            prefix + formatUsageDuration(activeUsageMillis, isEn)
+                        } else {
+                            if (isEn) "Enable" else "Cấp quyền"
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = accentIndigo,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = accentIndigo,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+
+            if (!hasUsagePerm) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = trackColor,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = if (isEn) {
+                            "Tap to grant Usage Access so your 6h–6h pick-up & lock rhythm appears here."
+                        } else {
+                            "Chạm để cấp quyền Thống kê sử dụng và xem biểu đồ bật/tắt máy 6h–6h."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DaySpaceTheme.colors.textSecondary,
+                        modifier = Modifier.padding(14.dp)
+                    )
+                }
+            } else {
+                val chartHeight = 168.dp
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(chartHeight + 22.dp)
+                ) {
+                    // Fixed Y-axis time labels (6h -> 6h next day)
+                    Column(
+                        modifier = Modifier
+                            .width(30.dp)
+                            .height(chartHeight),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        listOf("6h", "12h", "18h", "0h", "6h").forEach { lbl ->
+                            Text(
+                                text = lbl,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                color = DaySpaceTheme.colors.textSecondary
+                            )
+                        }
+                    }
+
+                    // Horizontally scrollable multi-day 6h-6h timeline
+                    val displayDays = if (days.isNotEmpty()) days else emptyList()
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .horizontalScroll(chartScroll)
+                    ) {
+                        val colWidth = 42.dp
+                        val totalWidth = colWidth * displayDays.size.coerceAtLeast(7)
+
+                        Box(
+                            modifier = Modifier
+                                .width(totalWidth)
+                                .fillMaxHeight()
+                        ) {
+                            // Subtle 22h-6h night background band + horizontal dashed grid lines
+                            Canvas(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(chartHeight)
+                            ) {
+                                val nightTop = size.height * (16f / 24f) // 22:00 = 16h after 06:00
+                                drawRect(
+                                    color = nightBandColor.copy(alpha = 0.65f),
+                                    topLeft = Offset(0f, nightTop),
+                                    size = Size(size.width, size.height - nightTop)
+                                )
+                                val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                                listOf(0f, 0.25f, 0.5f, 0.75f, 1f).forEach { frac ->
+                                    val y = size.height * frac
+                                    drawLine(
+                                        color = gridColor,
+                                        start = Offset(0f, y),
+                                        end = Offset(size.width, y),
+                                        strokeWidth = 0.8.dp.toPx(),
+                                        pathEffect = dash
+                                    )
+                                }
+                            }
+
+                            Row(modifier = Modifier.fillMaxSize()) {
+                                displayDays.forEach { day ->
+                                    Column(
+                                        modifier = Modifier
+                                            .width(colWidth)
+                                            .fillMaxHeight(),
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Canvas(
+                                            modifier = Modifier
+                                                .width(20.dp)
+                                                .height(chartHeight)
+                                        ) {
+                                            val barW = size.width
+                                            // Full-day 6h-6h capsule track
+                                            drawRoundRect(
+                                                color = trackColor,
+                                                topLeft = Offset.Zero,
+                                                size = size,
+                                                cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                                            )
+
+                                            // Highlighted intervals when phone was picked up / screen on
+                                            if (day.activeIntervals.isNotEmpty()) {
+                                                day.activeIntervals.forEach { (startH, endH) ->
+                                                    val s = (startH.coerceIn(0f, 24f) / 24f) * size.height
+                                                    val e = (endH.coerceIn(0f, 24f) / 24f) * size.height
+                                                    val segH = (e - s).coerceAtLeast(3.dp.toPx())
+                                                    drawRoundRect(
+                                                        color = accentIndigo,
+                                                        topLeft = Offset(2.dp.toPx(), s),
+                                                        size = Size(barW - 4.dp.toPx(), segH),
+                                                        cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                                                    )
+                                                }
+                                            } else if (day.wakeHourFloat != null && day.sleepHourFloat != null) {
+                                                val s = (day.wakeHourFloat.coerceIn(0f, 24f) / 24f) * size.height
+                                                val e = (day.sleepHourFloat.coerceIn(0f, 24f) / 24f) * size.height
+                                                val segH = (e - s).coerceAtLeast(6.dp.toPx())
+                                                drawRoundRect(
+                                                    color = softLavender,
+                                                    topLeft = Offset(2.dp.toPx(), s),
+                                                    size = Size(barW - 4.dp.toPx(), segH),
+                                                    cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
+                                                )
+                                            }
+                                        }
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = day.shortLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontSize = 10.sp,
+                                            fontWeight = if (day.dayOffset == 0) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (day.dayOffset == 0) accentIndigo else DaySpaceTheme.colors.textSecondary,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun LavenderMetricSubCard(
     icon: ImageVector,
     value: String,
@@ -995,7 +1107,7 @@ private fun LavenderMetricSubCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
+                .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
@@ -1031,7 +1143,7 @@ private fun LavenderMetricSubCard(
                 ) {
                     Text(
                         text = value,
-                        style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                        style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.Bold,
                         color = titleColor,
                         maxLines = 1,
@@ -1041,7 +1153,7 @@ private fun LavenderMetricSubCard(
                         Text(
                             text = unit,
                             style = MaterialTheme.typography.labelSmall,
-                            fontSize = 10.sp,
+                            fontSize = 11.sp,
                             color = mutedColor,
                             maxLines = 1
                         )
@@ -1050,7 +1162,7 @@ private fun LavenderMetricSubCard(
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    fontSize = 10.sp,
+                    fontSize = 11.sp,
                     color = mutedColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
