@@ -628,6 +628,7 @@ fun OneDriveFloatingSearchAndFab(
     onSearchClick: () -> Unit,
     onFabClick: () -> Unit,
     onFabSwipeLeft: (() -> Unit)? = null,
+    onFabSwipeUp: (() -> Unit)? = null,
     isCreateOpen: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -637,9 +638,11 @@ fun OneDriveFloatingSearchAndFab(
     val scope = rememberCoroutineScope()
     val currentOnFabClick by rememberUpdatedState(onFabClick)
     val currentOnFabSwipeLeft by rememberUpdatedState(onFabSwipeLeft)
+    val currentOnFabSwipeUp by rememberUpdatedState(onFabSwipeUp)
     val swipeThresholdPx = with(density) { 38.dp.toPx() }
     val maxPullPx = with(density) { 46.dp.toPx() }
     val dragX = remember { androidx.compose.animation.core.Animatable(0f) }
+    val dragY = remember { androidx.compose.animation.core.Animatable(0f) }
     var isPressing by remember { mutableStateOf(false) }
 
     val fabRotation by animateFloatAsState(
@@ -674,6 +677,7 @@ fun OneDriveFloatingSearchAndFab(
             )
             .graphicsLayer {
                 translationX = dragX.value
+                translationY = dragY.value
                 scaleX = fabScale
                 scaleY = fabScale
             }
@@ -683,7 +687,7 @@ fun OneDriveFloatingSearchAndFab(
                     isPressing = true
                     var totalDx = 0f
                     var totalDy = 0f
-                    var swipedLeft = false
+                    var swipedAction = false
                     var cancelled = false
                     val touchSlop = viewConfiguration.touchSlop
 
@@ -701,11 +705,26 @@ fun OneDriveFloatingSearchAndFab(
                         if (currentOnFabSwipeLeft != null && totalDx < 0f && kotlin.math.abs(totalDx) > kotlin.math.abs(totalDy)) {
                             change.consume()
                             val targetPull = totalDx.coerceIn(-maxPullPx, 0f)
-                            scope.launch { dragX.snapTo(targetPull) }
-                            if (!swipedLeft && totalDx <= -swipeThresholdPx) {
-                                swipedLeft = true
+                            scope.launch {
+                                dragX.snapTo(targetPull)
+                                dragY.snapTo(0f)
+                            }
+                            if (!swipedAction && totalDx <= -swipeThresholdPx) {
+                                swipedAction = true
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 currentOnFabSwipeLeft?.invoke()
+                            }
+                        } else if (currentOnFabSwipeUp != null && totalDy < 0f && kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx)) {
+                            change.consume()
+                            val targetPull = totalDy.coerceIn(-maxPullPx, 0f)
+                            scope.launch {
+                                dragY.snapTo(targetPull)
+                                dragX.snapTo(0f)
+                            }
+                            if (!swipedAction && totalDy <= -swipeThresholdPx) {
+                                swipedAction = true
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                currentOnFabSwipeUp?.invoke()
                             }
                         }
                     }
@@ -714,7 +733,10 @@ fun OneDriveFloatingSearchAndFab(
                     scope.launch {
                         dragX.animateTo(0f, animationSpec = DaySpaceMotionSpecs.SnappySpring)
                     }
-                    if (!cancelled && !swipedLeft &&
+                    scope.launch {
+                        dragY.animateTo(0f, animationSpec = DaySpaceMotionSpecs.SnappySpring)
+                    }
+                    if (!cancelled && !swipedAction &&
                         kotlin.math.abs(totalDx) <= touchSlop &&
                         kotlin.math.abs(totalDy) <= touchSlop
                     ) {

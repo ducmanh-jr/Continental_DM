@@ -1,6 +1,6 @@
 {
-  "versionCode": 98,
-  "versionName": "1.0.97",
+  "versionCode": 99,
+  "versionName": "1.0.98",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Vuốt sang trái để Xóa nhanh trên Chi tiêu & Ghi chú kèm thanh Hoàn tác (Undo) 4 giây\n• Bộ chọn Tháng (< Tháng 12/2026 >) ở Chi tiêu cá nhân & Kéo xuống làm mới (Pull-to-Refresh) ở Thời gian sử dụng\n• Thanh tìm kiếm & lọc theo Tag/Gắn sao ngay trong Ghi chú và Nhật ký\n• Bật tối ưu R8 Minify + Shrink Resources cho bản Release"
+  "changelog": "• Giao diện Không gian mới phong cách Soft Lavender Bento: bộ chọn Ngày/Tuần/Tháng, thẻ lịch tuần pastel, thẻ Chi tiêu với vòng tròn tiến độ & sóng nền, biểu đồ cột viên nang Thời gian sử dụng và thẻ bento Code Snippets / Dev Tools\n• Ẩn Nhật ký & Ghi chú khỏi danh sách Không gian: mở nhanh bằng cách nhấn + kéo sang trái (Nhật ký) hoặc kéo lên trên (Ghi chú)\n• Quyển vở Nhật ký & Ghi chú kẻ ô ngang 20 dòng/trang: tự động ghi ngày, giờ, thứ, năm; nhập kiểu đăng tin nhấn Enter để viết vào vở và tự động sang trang đánh số\n• Làm sạch dữ liệu Nhật ký & Ghi chú cũ để bắt đầu từ Trang 1 mới"
 }

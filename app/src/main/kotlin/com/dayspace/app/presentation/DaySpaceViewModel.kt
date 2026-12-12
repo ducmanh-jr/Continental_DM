@@ -22,6 +22,8 @@ import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.data.notification.DailyNotificationManager
 import com.dayspace.app.data.repository.DaySpaceRepository
 import com.dayspace.app.data.storage.ImageCropSpec
+import com.dayspace.app.data.storage.NotebookBookData
+import com.dayspace.app.data.storage.NotebookStorage
 import com.dayspace.app.data.update.AppUpdateInfo
 import com.dayspace.app.data.update.AppUpdateManager
 import com.dayspace.app.data.update.UpdateCheckResult
@@ -33,6 +35,8 @@ import com.dayspace.app.domain.model.CustomHomeSpace
 import com.dayspace.app.domain.model.CustomHomeSpaceCodec
 import com.dayspace.app.domain.model.CustomSpacePurpose
 import com.dayspace.app.domain.model.MainTab
+import com.dayspace.app.domain.model.NotebookEntry
+import com.dayspace.app.domain.model.NotebookKind
 import com.dayspace.app.domain.model.TaskStatus
 import com.dayspace.app.domain.model.UtilityFolderType
 import kotlinx.coroutines.Job
@@ -41,6 +45,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -138,6 +143,10 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private val _updateDownloadState = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
     private val _isUpdateDialogOpen = MutableStateFlow(false)
     val isUpdateDialogOpen: kotlinx.coroutines.flow.StateFlow<Boolean> = _isUpdateDialogOpen
+    private val _notebookData = MutableStateFlow(NotebookStorage.load(application))
+    val notebookData: StateFlow<NotebookBookData> = _notebookData
+    private val _activeNotebook = MutableStateFlow<NotebookKind?>(null)
+    val activeNotebook: StateFlow<NotebookKind?> = _activeNotebook
     private val _photoGridColumns = MutableStateFlow(uiPrefs.getInt("photo_grid_columns", 2).coerceIn(2, 4))
     private val _plansCalendarMonthView = MutableStateFlow(uiPrefs.getBoolean("plans_calendar_month_view", false))
     private val _pendingFolderInspection = MutableStateFlow<DaySpaceRepository.FolderInspectionResult?>(null)
@@ -171,6 +180,15 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
                 repo.completeExpiredDailyItems()
                 repo.seedHomeSpacesIfNeeded()
                 repo.cleanupOrphanedStorage()
+                if (!uiPrefs.getBoolean("notebook_v1_reset_done", false)) {
+                    runCatching {
+                        repo.journals.first().forEach { repo.deleteJournal(it) }
+                        repo.notes.first()
+                            .filter { it.noteType == "NOTE" }
+                            .forEach { repo.deleteNotePermanently(it) }
+                    }
+                    uiPrefs.edit().putBoolean("notebook_v1_reset_done", true).apply()
+                }
                 _storageBytes.value = repo.getImageStorageBytes()
             }.onFailure {
                 _isSettingsLoaded.value = true
@@ -389,6 +407,67 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun setActiveHomePage(page: Int) {
         _activeHomePage.value = page.coerceAtLeast(1)
         _selectedTab.value = MainTab.HOME
+    }
+
+    fun openNotebook(kind: NotebookKind?) {
+        _activeNotebook.value = kind
+    }
+
+    fun addNotebookEntry(kind: NotebookKind, title: String, body: String) {
+        val cleanBody = body.trim()
+        if (cleanBody.isEmpty()) return
+        val cur = _notebookData.value
+        val now = System.currentTimeMillis()
+        val updated = when (kind) {
+            NotebookKind.JOURNAL -> {
+                val entry = NotebookEntry(
+                    id = now,
+                    timestampMillis = now,
+                    title = title.trim(),
+                    body = cleanBody,
+                    startsNewPage = cur.journalTrailingBlankPage
+                )
+                cur.copy(
+                    journalEntries = cur.journalEntries + entry,
+                    journalTrailingBlankPage = false
+                )
+            }
+            NotebookKind.NOTE -> {
+                val entry = NotebookEntry(
+                    id = now,
+                    timestampMillis = now,
+                    title = title.trim(),
+                    body = cleanBody,
+                    startsNewPage = cur.noteTrailingBlankPage
+                )
+                cur.copy(
+                    noteEntries = cur.noteEntries + entry,
+                    noteTrailingBlankPage = false
+                )
+            }
+        }
+        _notebookData.value = updated
+        NotebookStorage.save(getApplication(), updated)
+    }
+
+    fun startNewNotebookPage(kind: NotebookKind) {
+        val cur = _notebookData.value
+        val updated = when (kind) {
+            NotebookKind.JOURNAL -> if (cur.journalEntries.isEmpty()) cur else cur.copy(journalTrailingBlankPage = true)
+            NotebookKind.NOTE -> if (cur.noteEntries.isEmpty()) cur else cur.copy(noteTrailingBlankPage = true)
+        }
+        _notebookData.value = updated
+        NotebookStorage.save(getApplication(), updated)
+    }
+
+    fun deleteNotebookEntry(kind: NotebookKind, entryId: Long) {
+        val cur = _notebookData.value
+        val updated = when (kind) {
+            NotebookKind.JOURNAL -> cur.copy(journalEntries = cur.journalEntries.filterNot { it.id == entryId })
+            NotebookKind.NOTE -> cur.copy(noteEntries = cur.noteEntries.filterNot { it.id == entryId })
+        }
+        _notebookData.value = updated
+        NotebookStorage.save(getApplication(), updated)
     }
 
     fun createCustomHomeSpace(

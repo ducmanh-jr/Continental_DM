@@ -123,6 +123,7 @@ import com.dayspace.app.data.update.UpdateDownloadState
 import com.dayspace.app.domain.model.AppThemeMode
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.MainTab
+import com.dayspace.app.domain.model.NotebookKind
 import com.dayspace.app.domain.model.UtilityFolderType
 import com.dayspace.app.domain.model.buildDailyStandupMarkdown
 import com.dayspace.app.presentation.DaySpaceUiState
@@ -140,6 +141,7 @@ import com.dayspace.app.presentation.screens.FilesScreen
 import com.dayspace.app.presentation.screens.GlobalSearchOverlay
 import com.dayspace.app.presentation.screens.HomeScreen
 import com.dayspace.app.presentation.screens.MeScreen
+import com.dayspace.app.presentation.screens.NotebookBookScreen
 import com.dayspace.app.presentation.screens.OneDriveCreateFabSheet
 import com.dayspace.app.presentation.screens.OneDrivePinLockScreen
 import com.dayspace.app.presentation.screens.PhotosScreen
@@ -337,6 +339,8 @@ private fun DaySpaceUnlockedContent(
     val snackbarHostState = remember { SnackbarHostState() }
     val dialogScope = rememberCoroutineScope()
     val isUpdateDialogOpen by viewModel.isUpdateDialogOpen.collectAsStateWithLifecycle()
+    val activeNotebook by viewModel.activeNotebook.collectAsStateWithLifecycle()
+    val notebookData by viewModel.notebookData.collectAsStateWithLifecycle()
 
     // Request POST_NOTIFICATIONS on Android 13+ only once unlocked
     val notifPermissionLauncher = rememberLauncherForActivityResult(
@@ -840,7 +844,12 @@ private fun DaySpaceUnlockedContent(
                             },
                             onFabSwipeLeft = when {
                                 displayTab == MainTab.HOME -> { { isHomeGesturePadOpen = true } }
+                                displayTab == MainTab.FILES -> { { viewModel.openNotebook(NotebookKind.JOURNAL) } }
                                 displayTab == MainTab.PLANS && plansSubSection == 1 -> { { showGoalScopeQuickStrip = !showGoalScopeQuickStrip } }
+                                else -> null
+                            },
+                            onFabSwipeUp = when {
+                                displayTab == MainTab.FILES -> { { viewModel.openNotebook(NotebookKind.NOTE) } }
                                 else -> null
                             },
                             isCreateOpen = state.isCreateSheetOpen
@@ -1112,6 +1121,20 @@ private fun DaySpaceUnlockedContent(
                     (pt.y / rootSizePx.height).coerceIn(0.05f, 0.95f)
                 )
             } else null
+        }
+        activeNotebook?.let { nbKind ->
+            val nbEntries = if (nbKind == NotebookKind.JOURNAL) notebookData.journalEntries else notebookData.noteEntries
+            val nbBlank = if (nbKind == NotebookKind.JOURNAL) notebookData.journalTrailingBlankPage else notebookData.noteTrailingBlankPage
+            NotebookBookScreen(
+                kind = nbKind,
+                entries = nbEntries,
+                hasTrailingBlankPage = nbBlank,
+                isEnglish = state.isEnglish,
+                onAddEntry = { title, body -> viewModel.addNotebookEntry(nbKind, title, body) },
+                onNewPage = { viewModel.startNewNotebookPage(nbKind) },
+                onDeleteEntry = { id -> viewModel.deleteNotebookEntry(nbKind, id) },
+                onBack = { viewModel.openNotebook(null) }
+            )
         }
         CelebrationConfettiOverlay(
             triggerCount = state.celebrationCounter,
