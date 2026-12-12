@@ -654,7 +654,22 @@ private fun DaySpaceUnlockedContent(
                                     .fillMaxSize()
                                     .padding(top = headerHeightDp)
                             ) {
-                                FilesScreen(
+                                val currentNb = activeNotebook
+                                if (currentNb != null) {
+                                    val nbEntries = if (currentNb == NotebookKind.JOURNAL) notebookData.journalEntries else notebookData.noteEntries
+                                    val nbBlank = if (currentNb == NotebookKind.JOURNAL) notebookData.journalTrailingBlankPage else notebookData.noteTrailingBlankPage
+                                    NotebookBookScreen(
+                                        kind = currentNb,
+                                        entries = nbEntries,
+                                        hasTrailingBlankPage = nbBlank,
+                                        isEnglish = state.isEnglish,
+                                        onAddEntry = { title, body -> viewModel.addNotebookEntry(currentNb, title, body) },
+                                        onNewPage = { viewModel.startNewNotebookPage(currentNb) },
+                                        onDeleteEntry = { id -> viewModel.deleteNotebookEntry(currentNb, id) },
+                                        onBack = { viewModel.openNotebook(null) }
+                                    )
+                                } else {
+                                    FilesScreen(
                                     state = pageUiState,
                                     onOpenFolder = { viewModel.openFolder(it) },
                                     onOpenJournalToday = { viewModel.openNewJournal(LocalDate.now().toString()) },
@@ -686,6 +701,7 @@ private fun DaySpaceUnlockedContent(
                                         }
                                     }
                                 )
+                                }
                             }
 
                             MainTab.PLANS -> Box(
@@ -826,7 +842,7 @@ private fun DaySpaceUnlockedContent(
                     }
 
                     AnimatedVisibility(
-                        visible = displayTab != MainTab.ME && !portalController.isLiftedOrFlying,
+                        visible = displayTab != MainTab.ME && !portalController.isLiftedOrFlying && !(displayTab == MainTab.FILES && activeNotebook != null),
                         enter = slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
                         exit = slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(140)),
                         modifier = Modifier.align(Alignment.BottomEnd)
@@ -1121,20 +1137,6 @@ private fun DaySpaceUnlockedContent(
                     (pt.y / rootSizePx.height).coerceIn(0.05f, 0.95f)
                 )
             } else null
-        }
-        activeNotebook?.let { nbKind ->
-            val nbEntries = if (nbKind == NotebookKind.JOURNAL) notebookData.journalEntries else notebookData.noteEntries
-            val nbBlank = if (nbKind == NotebookKind.JOURNAL) notebookData.journalTrailingBlankPage else notebookData.noteTrailingBlankPage
-            NotebookBookScreen(
-                kind = nbKind,
-                entries = nbEntries,
-                hasTrailingBlankPage = nbBlank,
-                isEnglish = state.isEnglish,
-                onAddEntry = { title, body -> viewModel.addNotebookEntry(nbKind, title, body) },
-                onNewPage = { viewModel.startNewNotebookPage(nbKind) },
-                onDeleteEntry = { id -> viewModel.deleteNotebookEntry(nbKind, id) },
-                onBack = { viewModel.openNotebook(null) }
-            )
         }
         CelebrationConfettiOverlay(
             triggerCount = state.celebrationCounter,

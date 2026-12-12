@@ -12,29 +12,28 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -60,6 +59,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -126,113 +126,143 @@ fun NotebookBookScreen(
     }
 
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val paperBg = if (isDark) Color(0xFF151A22) else Color(0xFFFFFDF7)
-    val ruleColor = if (isDark) Color(0xFF283241) else Color(0xFFDCE6F2)
-    val marginLineColor = if (isDark) Color(0xFFEF4444).copy(alpha = 0.28f) else Color(0xFFE11D48).copy(alpha = 0.25f)
+    val canvasTint = if (isDark) MaterialTheme.colorScheme.background else Color(0xFFF3F4FC)
+    val accentIndigo = if (isDark) Color(0xFF8B85FF) else Color(0xFF635BFF)
+    val softLavender = if (isDark) Color(0xFF2D2A4A) else Color(0xFFE7E5FF)
+    val paperBg = if (isDark) Color(0xFF1A192B) else Color(0xFFFFFDF8)
+    val ruleColor = if (isDark) Color(0xFF2E2C4A) else Color(0xFFE0DEF5)
+    val marginLineColor = if (isDark) Color(0xFFF43F5E).copy(alpha = 0.28f) else Color(0xFFF43F5E).copy(alpha = 0.28f)
+    val binderHoleColor = if (isDark) Color(0xFF12111F) else Color(0xFFE8E9F5)
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
+            .background(canvasTint)
     ) {
-        // Top Notebook Header
-        Row(
+        // Compact Pastel Notebook Sub-header (stays inside Không gian content area)
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = if (isDark) MaterialTheme.colorScheme.surface else Color.White,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                .padding(horizontal = 14.dp, vertical = 6.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
-                Spacer(modifier = Modifier.width(4.dp))
-                Column {
-                    Text(
-                        text = if (isEnglish) kind.titleEn else kind.titleVi,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = DaySpaceTheme.colors.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (isEnglish) {
-                            "Page ${pagerState.currentPage + 1} / ${pages.size} · 20 lines/page"
-                        } else {
-                            "Trang ${pagerState.currentPage + 1} / ${pages.size} · 20 dòng/trang"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = DaySpaceTheme.colors.textSecondary
-                    )
-                }
-            }
-
             Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                IconButton(
-                    enabled = pagerState.currentPage > 0,
-                    onClick = {
-                        scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) }
-                    },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Prev page", modifier = Modifier.size(18.dp))
-                }
-                IconButton(
-                    enabled = pagerState.currentPage < pages.lastIndex,
-                    onClick = {
-                        scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(pages.lastIndex)) }
-                    },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Next page", modifier = Modifier.size(18.dp))
-                }
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onNewPage()
-                        }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(softLavender)
+                            .clickable(onClick = onBack),
+                        contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.NoteAdd,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(14.dp)
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = accentIndigo,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = if (isEnglish) kind.titleEn else kind.titleVi,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = DaySpaceTheme.colors.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = if (isEnglish) "New page" else "Sang trang mới",
+                            text = if (isEnglish) {
+                                "Page ${pagerState.currentPage + 1}/${pages.size} · 20 lines"
+                            } else {
+                                "Trang ${pagerState.currentPage + 1}/${pages.size} · 20 dòng/trang"
+                            },
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            fontSize = 11.sp,
+                            color = DaySpaceTheme.colors.textSecondary
                         )
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        enabled = pagerState.currentPage > 0,
+                        onClick = {
+                            scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) }
+                        },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = "Prev page",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        enabled = pagerState.currentPage < pages.lastIndex,
+                        onClick = {
+                            scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(pages.lastIndex)) }
+                        },
+                        modifier = Modifier.size(30.dp)
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Next page",
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = softLavender,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onNewPage()
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.NoteAdd,
+                                contentDescription = null,
+                                tint = accentIndigo,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (isEnglish) "New page" else "Sang trang",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = accentIndigo
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Ruled-Paper HorizontalPager (20 lines per page)
+        // Ruled-Paper HorizontalPager (20 fixed-height lines per page)
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .padding(horizontal = 14.dp, vertical = 4.dp)
         ) { pageIdx ->
             val page = pages[pageIdx]
             RuledNotebookPageCard(
@@ -240,6 +270,9 @@ fun NotebookBookScreen(
                 paperBg = paperBg,
                 ruleColor = ruleColor,
                 marginLineColor = marginLineColor,
+                binderHoleColor = binderHoleColor,
+                accentIndigo = accentIndigo,
+                isDark = isDark,
                 isEnglish = isEnglish,
                 onLongPressEntry = { entryId ->
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -248,18 +281,19 @@ fun NotebookBookScreen(
             )
         }
 
-        // Bottom Feed-Style Composer Bar (Press Enter to write directly into the book)
+        // Floating Feed-Style Composer Bar (Press Enter to write directly into the book)
         Surface(
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 2.dp,
-            shadowElevation = 6.dp,
-            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
+            color = if (isDark) MaterialTheme.colorScheme.surface else Color.White,
+            shadowElevation = 4.dp,
+            shape = RoundedCornerShape(22.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+                .navigationBarsPadding()
                 .border(
-                    width = 0.5.dp,
-                    color = DaySpaceTheme.colors.divider,
-                    shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
+                    width = 1.dp,
+                    color = ruleColor,
+                    shape = RoundedCornerShape(22.dp)
                 )
         ) {
             Column(
@@ -277,21 +311,21 @@ fun NotebookBookScreen(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    cursorBrush = SolidColor(accentIndigo),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
                     decorationBox = { inner ->
                         if (titleInput.isEmpty()) {
                             Text(
-                                text = if (isEnglish) "Page/entry title (optional)..." else "Tiêu đề mục (tùy chọn)...",
+                                text = if (isEnglish) "Entry title (optional)..." else "Tiêu đề mục (tùy chọn)...",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = DaySpaceTheme.colors.textSecondary.copy(alpha = 0.7f)
+                                color = DaySpaceTheme.colors.textSecondary.copy(alpha = 0.65f)
                             )
                         }
                         inner()
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
-                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider.copy(alpha = 0.6f))
+                HorizontalDivider(thickness = 0.75.dp, color = ruleColor.copy(alpha = 0.75f))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -313,42 +347,35 @@ fun NotebookBookScreen(
                             fontSize = 14.sp,
                             lineHeight = 20.sp
                         ),
-                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                        cursorBrush = SolidColor(accentIndigo),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                         keyboardActions = KeyboardActions(onSend = { submitEntry() }),
                         decorationBox = { inner ->
                             if (bodyInput.isEmpty()) {
                                 Text(
-                                    text = if (isEnglish) "Write here & press Enter to log..." else "Viết nội dung & nhấn Enter để ghi vào vở...",
+                                    text = if (isEnglish) "Write & press Enter to log..." else "Viết nội dung & nhấn Enter để ghi vào vở...",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = DaySpaceTheme.colors.textSecondary.copy(alpha = 0.7f)
+                                    color = DaySpaceTheme.colors.textSecondary.copy(alpha = 0.65f)
                                 )
                             }
                             inner()
                         },
                         modifier = Modifier.weight(1f)
                     )
+                    val canSend = bodyInput.isNotBlank() || titleInput.isNotBlank()
                     Surface(
                         shape = CircleShape,
-                        color = if (bodyInput.isNotBlank() || titleInput.isNotBlank()) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            DaySpaceTheme.colors.surfaceSubtle
-                        },
+                        color = if (canSend) accentIndigo else softLavender,
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .clickable(enabled = bodyInput.isNotBlank() || titleInput.isNotBlank()) { submitEntry() }
+                            .clickable(enabled = canSend) { submitEntry() }
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.Send,
                                 contentDescription = "Write",
-                                tint = if (bodyInput.isNotBlank() || titleInput.isNotBlank()) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    DaySpaceTheme.colors.textSecondary
-                                },
+                                tint = if (canSend) Color.White else accentIndigo.copy(alpha = 0.6f),
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -389,88 +416,122 @@ private fun RuledNotebookPageCard(
     paperBg: Color,
     ruleColor: Color,
     marginLineColor: Color,
+    binderHoleColor: Color,
+    accentIndigo: Color,
+    isDark: Boolean,
     isEnglish: Boolean,
     onLongPressEntry: (Long) -> Unit
 ) {
+    val lineHeightDp = 28.dp
+    val scrollState = rememberScrollState()
+
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(22.dp),
         color = paperBg,
-        shadowElevation = 3.dp,
+        shadowElevation = 2.dp,
         modifier = Modifier
             .fillMaxSize()
-            .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(14.dp))
+            .border(1.dp, ruleColor, RoundedCornerShape(22.dp))
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Vertical margin rule (notebook left margin)
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val marginX = 32.dp.toPx()
-                drawLine(
-                    color = marginLineColor,
-                    start = Offset(marginX, 0f),
-                    end = Offset(marginX, size.height),
-                    strokeWidth = 1.2.dp.toPx()
-                )
-            }
-
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = 12.dp, bottom = 26.dp)
+                    .verticalScroll(scrollState)
+                    .padding(top = 12.dp, bottom = 32.dp)
             ) {
-                for (rowIdx in 0 until NotebookPaginator.LINES_PER_PAGE) {
-                    val line = page.lines.getOrNull(rowIdx)
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .then(
-                                if (line != null && line.kind != NotebookLineKind.SPACER) {
-                                    Modifier.combinedClickable(
-                                        onClick = {},
-                                        onLongClick = { onLongPressEntry(line.entryId) }
-                                    )
-                                } else Modifier
-                            )
-                    ) {
-                        // Horizontal ruled line at bottom of every row
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            drawLine(
-                                color = ruleColor,
-                                start = Offset(0f, size.height),
-                                end = Offset(size.width, size.height),
-                                strokeWidth = 0.75.dp.toPx()
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    // Binder holes + double rose-pink margin line spanning all 20 lines
+                    Canvas(modifier = Modifier.matchParentSize()) {
+                        val marginX1 = 36.dp.toPx()
+                        val marginX2 = 39.dp.toPx()
+                        drawLine(
+                            color = marginLineColor,
+                            start = Offset(marginX1, 0f),
+                            end = Offset(marginX1, size.height),
+                            strokeWidth = 1.dp.toPx()
+                        )
+                        drawLine(
+                            color = marginLineColor.copy(alpha = 0.55f),
+                            start = Offset(marginX2, 0f),
+                            end = Offset(marginX2, size.height),
+                            strokeWidth = 0.75.dp.toPx()
+                        )
+                        // Subtle binder punch holes on left edge
+                        val holeX = 16.dp.toPx()
+                        val holeR = 4.5.dp.toPx()
+                        val step = size.height / 7f
+                        for (h in 1..6) {
+                            drawCircle(
+                                color = binderHoleColor,
+                                radius = holeR,
+                                center = Offset(holeX, step * h)
                             )
                         }
-                        if (line != null && line.text.isNotEmpty()) {
-                            val textColor = when (line.kind) {
-                                NotebookLineKind.META -> MaterialTheme.colorScheme.primary
-                                NotebookLineKind.TITLE -> DaySpaceTheme.colors.textPrimary
-                                NotebookLineKind.BODY -> DaySpaceTheme.colors.textPrimary.copy(alpha = 0.90f)
-                                NotebookLineKind.SPACER -> Color.Transparent
-                            }
-                            val fontWeight = when (line.kind) {
-                                NotebookLineKind.META -> FontWeight.SemiBold
-                                NotebookLineKind.TITLE -> FontWeight.Bold
-                                NotebookLineKind.BODY -> FontWeight.Normal
-                                NotebookLineKind.SPACER -> FontWeight.Normal
-                            }
-                            val fontSize = when (line.kind) {
-                                NotebookLineKind.META -> 11.sp
-                                NotebookLineKind.TITLE -> 13.5.sp
-                                NotebookLineKind.BODY -> 13.sp
-                                NotebookLineKind.SPACER -> 13.sp
-                            }
-                            Text(
-                                text = line.text,
-                                fontSize = fontSize,
-                                fontWeight = fontWeight,
-                                color = textColor,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                    }
+
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        for (rowIdx in 0 until NotebookPaginator.LINES_PER_PAGE) {
+                            val line = page.lines.getOrNull(rowIdx)
+                            Box(
                                 modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .padding(start = 40.dp, end = 14.dp, bottom = 2.dp)
-                            )
+                                    .fillMaxWidth()
+                                    .height(lineHeightDp)
+                                    .then(
+                                        if (line != null && line.kind != NotebookLineKind.SPACER) {
+                                            Modifier.combinedClickable(
+                                                onClick = {},
+                                                onLongClick = { onLongPressEntry(line.entryId) }
+                                            )
+                                        } else Modifier
+                                    )
+                            ) {
+                                // Horizontal ruled line at the exact bottom of this 28.dp row
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    drawLine(
+                                        color = ruleColor,
+                                        start = Offset(0f, size.height - 0.5.dp.toPx()),
+                                        end = Offset(size.width, size.height - 0.5.dp.toPx()),
+                                        strokeWidth = 0.85.dp.toPx()
+                                    )
+                                }
+
+                                if (line != null && line.text.isNotEmpty()) {
+                                    val textColor = when (line.kind) {
+                                        NotebookLineKind.META -> accentIndigo
+                                        NotebookLineKind.TITLE -> if (isDark) Color(0xFFF3F2FF) else Color(0xFF19192B)
+                                        NotebookLineKind.BODY -> if (isDark) Color(0xFFDAD8EE) else Color(0xFF2D2C44)
+                                        NotebookLineKind.SPACER -> Color.Transparent
+                                    }
+                                    val fontWeight = when (line.kind) {
+                                        NotebookLineKind.META -> FontWeight.SemiBold
+                                        NotebookLineKind.TITLE -> FontWeight.Bold
+                                        NotebookLineKind.BODY -> FontWeight.Normal
+                                        NotebookLineKind.SPACER -> FontWeight.Normal
+                                    }
+                                    val fontSize = when (line.kind) {
+                                        NotebookLineKind.META -> 11.sp
+                                        NotebookLineKind.TITLE -> 13.5.sp
+                                        NotebookLineKind.BODY -> 13.5.sp
+                                        NotebookLineKind.SPACER -> 13.sp
+                                    }
+                                    Text(
+                                        text = line.text,
+                                        style = TextStyle(
+                                            fontSize = fontSize,
+                                            fontWeight = fontWeight,
+                                            color = textColor,
+                                            lineHeight = fontSize,
+                                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(start = 46.dp, end = 16.dp, bottom = 4.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -479,7 +540,7 @@ private fun RuledNotebookPageCard(
             if (page.lines.isEmpty()) {
                 Text(
                     text = if (isEnglish) {
-                        "Blank page ${page.pageNumber}\nType below and press Enter to start writing..."
+                        "Blank page ${page.pageNumber}\nWrite below and press Enter to start..."
                     } else {
                         "Trang ${page.pageNumber} trống\nNhập ở khung bên dưới rồi nhấn Enter để viết..."
                     },
@@ -487,18 +548,27 @@ private fun RuledNotebookPageCard(
                     color = DaySpaceTheme.colors.textSecondary.copy(alpha = 0.65f),
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(start = 42.dp, top = 28.dp, end = 20.dp)
+                        .padding(start = 48.dp, top = 42.dp, end = 20.dp)
                 )
             }
 
-            Text(
-                text = if (isEnglish) "Page ${page.pageNumber}" else "Trang ${page.pageNumber}",
-                style = MaterialTheme.typography.labelSmall,
-                color = DaySpaceTheme.colors.textSecondary,
+            // Clean page number badge at bottom-right
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (isDark) Color(0xFF28254A) else Color(0xFFEDEBFF),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 14.dp, bottom = 6.dp)
-            )
+                    .padding(end = 12.dp, bottom = 8.dp)
+            ) {
+                Text(
+                    text = if (isEnglish) "Page ${page.pageNumber}" else "Trang ${page.pageNumber}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = accentIndigo,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
         }
     }
 }
