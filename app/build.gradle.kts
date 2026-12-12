@@ -12,8 +12,8 @@ android {
     applicationId = "com.dayspace.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 97
-    versionName = "1.0.96"
+    versionCode = 98
+    versionName = "1.0.97"
   }
 
   base {
@@ -22,7 +22,8 @@ android {
 
   buildTypes {
     release {
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }

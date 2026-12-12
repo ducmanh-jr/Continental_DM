@@ -34,6 +34,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachMoney
@@ -50,6 +52,7 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarOutline
@@ -65,15 +68,24 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -154,11 +166,16 @@ fun FilesScreen(
 
     val openFolder = state.openFolder
     val isEn = state.isEnglish
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
 
-    Column(
+    Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+    ) {
+    Column(
+        modifier = Modifier.fillMaxSize()
     ) {
         // OneDrive Drill-in Subheader (Breadcrumb + Sort) — hidden at overview root to avoid redundant chrome
         if (openFolder != null) {
@@ -356,6 +373,20 @@ fun FilesScreen(
             }
 
             UtilityFolderType.JOURNALS -> {
+                var journalQuery by remember { mutableStateOf("") }
+                val filteredJournals = remember(state.journals, journalQuery, sortAsc) {
+                    val q = journalQuery.trim()
+                    val base = if (q.isBlank()) {
+                        state.journals
+                    } else {
+                        state.journals.filter { j ->
+                            j.dateKey.contains(q, ignoreCase = true) ||
+                                j.completedSummary.contains(q, ignoreCase = true) ||
+                                j.freeNotes.contains(q, ignoreCase = true)
+                        }
+                    }
+                    if (sortAsc) base.sortedBy { it.dateKey } else base
+                }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 96.dp)
@@ -379,9 +410,20 @@ fun FilesScreen(
                             onClick = onCopyDailyStandup,
                             onMoreClick = onCopyDailyStandup
                         )
+                        OutlinedTextField(
+                            value = journalQuery,
+                            onValueChange = { journalQuery = it },
+                            placeholder = { Text(if (isEn) "Search journals..." else "Tìm nhật ký...") },
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
                         HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
                     }
-                    items(state.journals, key = { it.id }) { j ->
+                    items(filteredJournals, key = { it.id }) { j ->
                         val timeStr = Instant.ofEpochMilli(j.createdAt)
                             .atZone(ZoneId.systemDefault())
                             .toLocalTime()
@@ -402,14 +444,15 @@ fun FilesScreen(
 
             UtilityFolderType.EXPENSES -> {
                 val zoneId = remember { ZoneId.systemDefault() }
-                val currentMonth = remember { YearMonth.now() }
+                val nowMonth = remember { YearMonth.now() }
+                var selectedMonth by remember { mutableStateOf(nowMonth) }
                 var expenseFilter by remember { mutableStateOf("ALL") } // ALL, EXPENSE, INCOME
                 val nf = remember { NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")) }
 
-                val monthList = remember(state.expenses, currentMonth, zoneId) {
+                val monthList = remember(state.expenses, selectedMonth, zoneId) {
                     state.expenses.filter { exp ->
                         !exp.note.startsWith("[PLANNED]") &&
-                            YearMonth.from(Instant.ofEpochMilli(exp.dateMillis).atZone(zoneId).toLocalDate()) == currentMonth
+                            YearMonth.from(Instant.ofEpochMilli(exp.dateMillis).atZone(zoneId).toLocalDate()) == selectedMonth
                     }
                 }
                 val plannedExpenses = remember(state.expenses) {
@@ -421,9 +464,13 @@ fun FilesScreen(
                 val totalIncome = remember(monthList) { monthList.filter { it.isIncome }.sumOf { it.amount } }
                 val balance = totalIncome - totalExpense
                 val spendRatio = if (totalIncome > 0.0) (totalExpense / totalIncome).toFloat().coerceIn(0f, 1f) else if (totalExpense > 0.0) 1f else 0f
-                val todayOfMonth = remember { java.time.LocalDate.now().dayOfMonth.coerceAtLeast(1) }
-                val daysInMonth = remember(currentMonth) { currentMonth.lengthOfMonth() }
-                val avgDailySpend = totalExpense / todayOfMonth
+                val elapsedDaysInMonth = if (selectedMonth == nowMonth) {
+                    java.time.LocalDate.now().dayOfMonth.coerceAtLeast(1)
+                } else {
+                    selectedMonth.lengthOfMonth().coerceAtLeast(1)
+                }
+                val daysInMonth = remember(selectedMonth) { selectedMonth.lengthOfMonth() }
+                val avgDailySpend = totalExpense / elapsedDaysInMonth
                 val projectedMonthTotal = (avgDailySpend * daysInMonth) + totalPlanned
 
                 val categoryBreakdown = remember(monthList) {
@@ -435,12 +482,11 @@ fun FilesScreen(
                         .take(5)
                 }
 
-                val filteredExpenses = remember(state.expenses, expenseFilter, sortAsc) {
-                    val actualOnly = state.expenses.filter { !it.note.startsWith("[PLANNED]") }
+                val filteredExpenses = remember(monthList, expenseFilter, sortAsc) {
                     val base = when (expenseFilter) {
-                        "EXPENSE" -> actualOnly.filter { !it.isIncome }
-                        "INCOME" -> actualOnly.filter { it.isIncome }
-                        else -> actualOnly
+                        "EXPENSE" -> monthList.filter { !it.isIncome }
+                        "INCOME" -> monthList.filter { it.isIncome }
+                        else -> monthList
                     }
                     if (sortAsc) base.sortedBy { it.title.lowercase() }
                     else base.sortedByDescending { it.dateMillis }
@@ -471,11 +517,34 @@ fun FilesScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column {
-                                        Text(
-                                            text = if (isEn) "Month ${currentMonth.monthValue}/${currentMonth.year}" else "Tháng ${currentMonth.monthValue}/${currentMonth.year}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = DaySpaceTheme.colors.textSecondary
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            IconButton(
+                                                onClick = { selectedMonth = selectedMonth.minusMonths(1) },
+                                                modifier = Modifier.size(22.dp)
+                                            ) {
+                                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = null, modifier = Modifier.size(16.dp), tint = DaySpaceTheme.colors.textSecondary)
+                                            }
+                                            Text(
+                                                text = if (isEn) "Month ${selectedMonth.monthValue}/${selectedMonth.year}" else "Tháng ${selectedMonth.monthValue}/${selectedMonth.year}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = DaySpaceTheme.colors.textSecondary
+                                            )
+                                            IconButton(
+                                                enabled = selectedMonth < nowMonth,
+                                                onClick = { selectedMonth = selectedMonth.plusMonths(1) },
+                                                modifier = Modifier.size(22.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(16.dp),
+                                                    tint = if (selectedMonth < nowMonth) DaySpaceTheme.colors.textSecondary else DaySpaceTheme.colors.divider
+                                                )
+                                            }
+                                        }
                                         AnimatedCounterText(
                                             value = "${if (balance >= 0) "+" else "-"}${nf.format(kotlin.math.abs(balance))}đ",
                                             style = MaterialTheme.typography.titleLarge.copy(fontFeatureSettings = "tnum"),
@@ -754,7 +823,7 @@ fun FilesScreen(
                     item(key = "expense_filters") {
                         OneDrivePillStrip(
                             items = listOf(
-                                "ALL" to (if (isEn) "All (${state.expenses.size})" else "Tất cả (${state.expenses.size})"),
+                                "ALL" to (if (isEn) "All (${monthList.size})" else "Tất cả (${monthList.size})"),
                                 "EXPENSE" to (if (isEn) "Expenses" else "Chi tiêu"),
                                 "INCOME" to (if (isEn) "Income" else "Thu nhập")
                             ),
@@ -765,7 +834,7 @@ fun FilesScreen(
 
                     if (filteredExpenses.isEmpty()) {
                         item(key = "expense_empty") {
-                            EmptyFolderHint(if (isEn) "No transactions yet. Tap + Expense or + Income above." else "Chưa có khoản thu/chi nào. Chạm + Chi hoặc + Thu ở trên để thêm.")
+                            EmptyFolderHint(if (isEn) "No transactions in this month." else "Không có giao dịch nào trong tháng này.")
                         }
                     } else {
                         items(filteredExpenses, key = { it.id }) { exp ->
@@ -773,15 +842,31 @@ fun FilesScreen(
                                 Instant.ofEpochMilli(exp.dateMillis).atZone(zoneId).toLocalDate()
                                     .format(DateTimeFormatter.ofPattern("dd/MM"))
                             }
-                            OneDriveFileRow(
-                                title = "${exp.title} (${if (exp.isIncome) "+" else "-"}${nf.format(exp.amount)}đ)",
-                                subtitle = "${exp.category} · $dateStr${if (exp.note.isNotBlank()) " · ${exp.note}" else ""}",
-                                icon = Icons.Filled.AttachMoney,
-                                iconTint = if (exp.isIncome) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.error,
-                                iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                onClick = { editingExpense = exp },
-                                onMoreClick = { overflowExpense = exp }
-                            )
+                            SwipeToDeleteContainer(
+                                onDelete = {
+                                    onDeleteExpense(exp)
+                                    scope.launch {
+                                        val res = snackbarHostState.showSnackbar(
+                                            message = if (isEn) "Deleted \"${exp.title}\"" else "Đã xóa \"${exp.title}\"",
+                                            actionLabel = if (isEn) "Undo" else "Hoàn tác",
+                                            duration = SnackbarDuration.Short
+                                        )
+                                        if (res == SnackbarResult.ActionPerformed) {
+                                            onSaveExpense(exp.copy(id = 0L))
+                                        }
+                                    }
+                                }
+                            ) {
+                                OneDriveFileRow(
+                                    title = "${exp.title} (${if (exp.isIncome) "+" else "-"}${nf.format(exp.amount)}đ)",
+                                    subtitle = "${exp.category} · $dateStr${if (exp.note.isNotBlank()) " · ${exp.note}" else ""}",
+                                    icon = Icons.Filled.AttachMoney,
+                                    iconTint = if (exp.isIncome) DaySpaceTheme.colors.success else MaterialTheme.colorScheme.error,
+                                    iconContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                    onClick = { editingExpense = exp },
+                                    onMoreClick = { overflowExpense = exp }
+                                )
+                            }
                         }
                     }
                 }
@@ -897,7 +982,33 @@ fun FilesScreen(
                     UtilityFolderType.DOCUMENTS -> "DOCUMENT"
                     else -> "NOTE"
                 }
-                val itemsList = state.notes.filter { it.noteType == targetType }
+                val baseItems = state.notes.filter { it.noteType == targetType }
+                var noteQuery by remember(openFolder) { mutableStateOf("") }
+                var noteFilter by remember(openFolder) { mutableStateOf("ALL") }
+                val distinctTags = remember(baseItems) {
+                    baseItems.flatMap { it.tags.split(",") }
+                        .map { it.trim() }
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                        .take(6)
+                }
+                val itemsList = remember(baseItems, noteQuery, noteFilter, sortAsc) {
+                    val q = noteQuery.trim()
+                    val filtered = baseItems.filter { note ->
+                        val matchesQuery = q.isBlank() ||
+                            note.title.contains(q, ignoreCase = true) ||
+                            note.content.contains(q, ignoreCase = true) ||
+                            note.tags.contains(q, ignoreCase = true)
+                        val matchesFilter = when (noteFilter) {
+                            "ALL" -> true
+                            "STARRED" -> note.isStarred
+                            else -> note.tags.split(",").any { it.trim().equals(noteFilter, ignoreCase = true) }
+                        }
+                        matchesQuery && matchesFilter
+                    }
+                    if (sortAsc) filtered.sortedBy { it.title.lowercase() }
+                    else filtered.sortedByDescending { it.updatedAt }
+                }
                 val icon = when (openFolder) {
                     UtilityFolderType.SHOPPING -> Icons.Filled.ShoppingCart
                     UtilityFolderType.REMINDERS -> Icons.Filled.NotificationsActive
@@ -907,26 +1018,72 @@ fun FilesScreen(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
+                    item(key = "notes_search_filter") {
+                        OutlinedTextField(
+                            value = noteQuery,
+                            onValueChange = { noteQuery = it },
+                            placeholder = { Text(if (isEn) "Search notes..." else "Tìm ghi chú...") },
+                            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        )
+                        val filterItems = buildList {
+                            add("ALL" to (if (isEn) "All (${baseItems.size})" else "Tất cả (${baseItems.size})"))
+                            add("STARRED" to (if (isEn) "Starred" else "Gắn sao"))
+                            distinctTags.forEach { t -> add(t to "#$t") }
+                        }
+                        OneDrivePillStrip(
+                            items = filterItems,
+                            selectedKey = noteFilter,
+                            onSelect = { noteFilter = it }
+                        )
+                    }
                     if (itemsList.isEmpty()) {
-                        item { EmptyFolderHint(if (isEn) "This folder is empty. Tap + to create an item." else "Thư mục trống. Chạm nút + để thêm nội dung mới.") }
+                        item { EmptyFolderHint(if (isEn) "This folder is empty. Tap + to create an item." else "Không có ghi chú phù hợp.") }
                     } else {
                         items(itemsList, key = { it.id }) { note ->
-                            OneDriveFileRow(
-                                title = note.title,
-                                subtitle = note.content.ifBlank { note.tags.ifBlank { note.folderName } },
-                                icon = icon,
-                                iconTint = MaterialTheme.colorScheme.primary,
-                                iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                isStarred = note.isStarred,
-                                onClick = { editingNote = note },
-                                onMoreClick = { overflowNote = note }
-                            )
+                            SwipeToDeleteContainer(
+                                onDelete = {
+                                    onTrashNote(note)
+                                    scope.launch {
+                                        val res = snackbarHostState.showSnackbar(
+                                            message = if (isEn) "Moved \"${note.title}\" to trash" else "Đã chuyển \"${note.title}\" vào thùng rác",
+                                            actionLabel = if (isEn) "Undo" else "Hoàn tác",
+                                            duration = SnackbarDuration.Short
+                                        )
+                                        if (res == SnackbarResult.ActionPerformed) {
+                                            onSaveNote(note.copy(isTrashed = false))
+                                        }
+                                    }
+                                }
+                            ) {
+                                OneDriveFileRow(
+                                    title = note.title,
+                                    subtitle = note.content.ifBlank { note.tags.ifBlank { note.folderName } },
+                                    icon = icon,
+                                    iconTint = MaterialTheme.colorScheme.primary,
+                                    iconContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    isStarred = note.isStarred,
+                                    onClick = { editingNote = note },
+                                    onMoreClick = { overflowNote = note }
+                                )
+                            }
                         }
                     }
                 }
             }
         }
         }
+    }
+    SnackbarHost(
+        hostState = snackbarHostState,
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 84.dp)
+    )
     }
 
     // 3-dot Overflow Bottom Sheet for Task
@@ -1496,6 +1653,47 @@ fun SheetActionRow(
         Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
         Spacer(modifier = Modifier.width(16.dp))
         Text(text = label, style = MaterialTheme.typography.bodyLarge, color = tint)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwipeToDeleteContainer(
+    onDelete: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            if (value == SwipeToDismissBoxValue.EndToStart) {
+                onDelete()
+                true
+            } else {
+                false
+            }
+        }
+    )
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f))
+                    .padding(horizontal = 20.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Delete,
+                    contentDescription = "Delete",
+                    tint = MaterialTheme.colorScheme.error
+                )
+            }
+        }
+    ) {
+        Box(modifier = Modifier.background(MaterialTheme.colorScheme.background)) {
+            content()
+        }
     }
 }
 

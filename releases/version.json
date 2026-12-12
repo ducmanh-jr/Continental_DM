@@ -1,6 +1,6 @@
 {
-  "versionCode": 97,
-  "versionName": "1.0.96",
+  "versionCode": 98,
+  "versionName": "1.0.97",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Bỏ sơ đồ chung ở đầu tab Thói quen; mỗi thói quen giờ có sơ đồ Heatmap 24 tuần riêng biệt ngay trong thẻ (chưa có thói quen thì không hiện sơ đồ)\n• Hỗ trợ nhấn giữ bước nhiệm vụ trên thẻ Mục tiêu (và trong bảng chi tiết) để đánh dấu Thất bại"
+  "changelog": "• Vuốt sang trái để Xóa nhanh trên Chi tiêu & Ghi chú kèm thanh Hoàn tác (Undo) 4 giây\n• Bộ chọn Tháng (< Tháng 12/2026 >) ở Chi tiêu cá nhân & Kéo xuống làm mới (Pull-to-Refresh) ở Thời gian sử dụng\n• Thanh tìm kiếm & lọc theo Tag/Gắn sao ngay trong Ghi chú và Nhật ký\n• Bật tối ưu R8 Minify + Shrink Resources cho bản Release"
 }

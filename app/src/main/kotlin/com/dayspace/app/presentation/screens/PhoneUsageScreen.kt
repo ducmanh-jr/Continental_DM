@@ -43,6 +43,7 @@ import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -51,6 +52,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -108,6 +110,7 @@ private enum class HourlyChartMode {
     RADIAL_CLOCK
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PhoneUsageContent(
     isEnglish: Boolean
@@ -176,6 +179,11 @@ fun PhoneUsageContent(
         return
     }
 
+    PullToRefreshBox(
+        isRefreshing = isLoading,
+        onRefresh = { refreshUsage(dayOffset, reloadWeekly = true) },
+        modifier = Modifier.fillMaxSize()
+    ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
@@ -188,7 +196,7 @@ fun PhoneUsageContent(
                 isEnglish = isEnglish,
                 isLoading = isLoading,
                 onSelectOffset = { newOffset ->
-                    dayOffset = newOffset.coerceIn(0, 6)
+                    dayOffset = newOffset.coerceIn(0, 29)
                 },
                 onRefresh = { refreshUsage(dayOffset, reloadWeekly = true) }
             )
@@ -298,6 +306,7 @@ fun PhoneUsageContent(
                 }
             }
         }
+    }
     }
 }
 
