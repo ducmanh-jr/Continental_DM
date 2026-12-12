@@ -1,6 +1,6 @@
 {
-  "versionCode": 101,
-  "versionName": "1.1.0",
+  "versionCode": 102,
+  "versionName": "1.1.1",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Tinh chỉnh thẻ Hero Không gian: giữ lại 2 thẻ Chi tiêu & Dùng máy (bỏ Snippets khỏi ô đầu)\n• Đưa Thời gian sử dụng lên ngay dưới Hero với sơ đồ Nhịp dùng máy 6h–6h nhiều ngày: tô đậm từng khoảng bật/tắt máy, kéo sang trái để xem lại lịch sử quá khứ\n• Bộ chọn Ngày / Tuần / Tháng cộng dồn số liệu thật cho cả Chi tiêu và Thời gian dùng máy\n• Chuyển thẻ Chi tiêu cá nhân (nền sóng & vòng tròn tiến độ) xuống dưới cùng"
+  "changelog": "• Gộp liền các khoảng dùng máy có thời gian tắt dưới 1 giờ trên sơ đồ Nhịp dùng máy 6h–6h (chỉ chừa khoảng trống khi tắt máy từ 1 giờ trở lên)\n• Thu gọn bề rộng cột (12dp/thanh, 28dp/cột) giúp hiển thị nhiều ngày hơn cùng lúc trên màn hình"
 }

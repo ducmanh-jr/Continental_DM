@@ -982,8 +982,8 @@ private fun SleepWakeScreenTimeCard(
                             .fillMaxHeight()
                             .horizontalScroll(chartScroll)
                     ) {
-                        val colWidth = 42.dp
-                        val totalWidth = colWidth * displayDays.size.coerceAtLeast(7)
+                        val colWidth = 28.dp
+                        val totalWidth = colWidth * displayDays.size.coerceAtLeast(10)
 
                         Box(
                             modifier = Modifier
@@ -1023,9 +1023,15 @@ private fun SleepWakeScreenTimeCard(
                                             .fillMaxHeight(),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
+                                        val mergedIntervals = remember(day.activeIntervals) {
+                                            mergeShortOffGaps(
+                                                day.activeIntervals.map { (s, e) -> s to e },
+                                                minGapHours = 1f
+                                            )
+                                        }
                                         Canvas(
                                             modifier = Modifier
-                                                .width(20.dp)
+                                                .width(12.dp)
                                                 .height(chartHeight)
                                         ) {
                                             val barW = size.width
@@ -1037,16 +1043,16 @@ private fun SleepWakeScreenTimeCard(
                                                 cornerRadius = CornerRadius(barW / 2f, barW / 2f)
                                             )
 
-                                            // Highlighted intervals when phone was picked up / screen on
-                                            if (day.activeIntervals.isNotEmpty()) {
-                                                day.activeIntervals.forEach { (startH, endH) ->
+                                            // Highlighted intervals (merged when off-gap < 1h)
+                                            if (mergedIntervals.isNotEmpty()) {
+                                                mergedIntervals.forEach { (startH, endH) ->
                                                     val s = (startH.coerceIn(0f, 24f) / 24f) * size.height
                                                     val e = (endH.coerceIn(0f, 24f) / 24f) * size.height
                                                     val segH = (e - s).coerceAtLeast(3.dp.toPx())
                                                     drawRoundRect(
                                                         color = accentIndigo,
-                                                        topLeft = Offset(2.dp.toPx(), s),
-                                                        size = Size(barW - 4.dp.toPx(), segH),
+                                                        topLeft = Offset(1.dp.toPx(), s),
+                                                        size = Size(barW - 2.dp.toPx(), segH),
                                                         cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
                                                     )
                                                 }
@@ -1056,8 +1062,8 @@ private fun SleepWakeScreenTimeCard(
                                                 val segH = (e - s).coerceAtLeast(6.dp.toPx())
                                                 drawRoundRect(
                                                     color = softLavender,
-                                                    topLeft = Offset(2.dp.toPx(), s),
-                                                    size = Size(barW - 4.dp.toPx(), segH),
+                                                    topLeft = Offset(1.dp.toPx(), s),
+                                                    size = Size(barW - 2.dp.toPx(), segH),
                                                     cornerRadius = CornerRadius(4.dp.toPx(), 4.dp.toPx())
                                                 )
                                             }
@@ -1066,11 +1072,12 @@ private fun SleepWakeScreenTimeCard(
                                         Text(
                                             text = day.shortLabel,
                                             style = MaterialTheme.typography.labelSmall,
-                                            fontSize = 10.sp,
+                                            fontSize = 9.sp,
                                             fontWeight = if (day.dayOffset == 0) FontWeight.Bold else FontWeight.Normal,
                                             color = if (day.dayOffset == 0) accentIndigo else DaySpaceTheme.colors.textSecondary,
                                             textAlign = TextAlign.Center,
-                                            maxLines = 1
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     }
                                 }
@@ -1170,6 +1177,25 @@ private fun LavenderMetricSubCard(
             }
         }
     }
+}
+
+private fun mergeShortOffGaps(
+    intervals: List<Pair<Float, Float>>,
+    minGapHours: Float = 1f
+): List<Pair<Float, Float>> {
+    if (intervals.isEmpty()) return emptyList()
+    val sorted = intervals.sortedBy { it.first }
+    val merged = mutableListOf(sorted.first())
+    for (i in 1 until sorted.size) {
+        val next = sorted[i]
+        val prev = merged.last()
+        if (next.first - prev.second < minGapHours) {
+            merged[merged.lastIndex] = prev.first to maxOf(prev.second, next.second)
+        } else {
+            merged.add(next)
+        }
+    }
+    return merged
 }
 
 private fun formatCompactMoney(amount: Double, nf: NumberFormat): String {
