@@ -657,15 +657,20 @@ private fun DaySpaceUnlockedContent(
                                 val currentNb = activeNotebook
                                 if (currentNb != null) {
                                     val nbEntries = if (currentNb == NotebookKind.JOURNAL) notebookData.journalEntries else notebookData.noteEntries
+                                    val nbImages = if (currentNb == NotebookKind.JOURNAL) notebookData.journalImages else notebookData.noteImages
                                     val nbBlank = if (currentNb == NotebookKind.JOURNAL) notebookData.journalTrailingBlankPage else notebookData.noteTrailingBlankPage
                                     NotebookBookScreen(
                                         kind = currentNb,
                                         entries = nbEntries,
+                                        images = nbImages,
                                         hasTrailingBlankPage = nbBlank,
                                         isEnglish = state.isEnglish,
                                         onAddEntry = { title, body -> viewModel.addNotebookEntry(currentNb, title, body) },
+                                        onUpdateEntry = { id, title, body -> viewModel.updateNotebookEntry(currentNb, id, title, body) },
                                         onNewPage = { viewModel.startNewNotebookPage(currentNb) },
                                         onDeleteEntry = { id -> viewModel.deleteNotebookEntry(currentNb, id) },
+                                        onSaveImage = { img -> viewModel.saveNotebookImage(currentNb, img) },
+                                        onDeleteImage = { imgId -> viewModel.deleteNotebookImage(currentNb, imgId) },
                                         onBack = { viewModel.openNotebook(null) }
                                     )
                                 } else {

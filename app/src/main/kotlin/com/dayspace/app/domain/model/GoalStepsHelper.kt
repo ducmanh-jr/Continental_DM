@@ -164,16 +164,26 @@ fun HabitEntity.scheduledDaysSet(): Set<Int> {
 }
 
 fun HabitEntity.frequencySummary(isEnglish: Boolean): String {
-    val days = scheduledDaysSet()
-    if (days.size == 7) return if (isEnglish) "Every day" else "Hàng ngày"
-    if (days == setOf(1, 2, 3, 4, 5)) return if (isEnglish) "Weekdays" else "T2 - T6"
-    if (days == setOf(6, 7)) return if (isEnglish) "Weekends" else "Cuối tuần"
-    val labels = if (isEnglish) {
-        mapOf(1 to "Mon", 2 to "Tue", 3 to "Wed", 4 to "Thu", 5 to "Fri", 6 to "Sat", 7 to "Sun")
-    } else {
-        mapOf(1 to "T2", 2 to "T3", 3 to "T4", 4 to "T5", 5 to "T6", 6 to "T7", 7 to "CN")
+    val scopeSuffix = when (chartScope) {
+        "MONTH" -> if (isEnglish) " · Monthly" else " · Theo tháng"
+        "YEAR" -> if (isEnglish) " · Yearly" else " · Theo năm"
+        else -> ""
     }
-    return days.sorted().mapNotNull { labels[it] }.joinToString(", ")
+    val days = scheduledDaysSet()
+    val base = when {
+        days.size == 7 -> if (isEnglish) "Every day" else "Hàng ngày"
+        days == setOf(1, 2, 3, 4, 5) -> if (isEnglish) "Weekdays" else "T2 - T6"
+        days == setOf(6, 7) -> if (isEnglish) "Weekends" else "Cuối tuần"
+        else -> {
+            val labels = if (isEnglish) {
+                mapOf(1 to "Mon", 2 to "Tue", 3 to "Wed", 4 to "Thu", 5 to "Fri", 6 to "Sat", 7 to "Sun")
+            } else {
+                mapOf(1 to "T2", 2 to "T3", 3 to "T4", 4 to "T5", 5 to "T6", 6 to "T7", 7 to "CN")
+            }
+            days.sorted().mapNotNull { labels[it] }.joinToString(", ")
+        }
+    }
+    return base + scopeSuffix
 }
 
 fun computeHabitStreak(

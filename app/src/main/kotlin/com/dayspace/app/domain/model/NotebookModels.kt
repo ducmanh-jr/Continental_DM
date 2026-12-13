@@ -18,6 +18,27 @@ data class NotebookEntry(
     val startsNewPage: Boolean = false
 )
 
+enum class NotebookImageAspect(val labelVi: String, val labelEn: String, val ratio: Float?) {
+    FREE("Tự do", "Free", null),
+    SQUARE("1:1", "1:1", 1f),
+    LANDSCAPE_4_3("4:3", "4:3", 4f / 3f),
+    PORTRAIT_3_4("3:4", "3:4", 3f / 4f),
+    WIDE_16_9("16:9", "16:9", 16f / 9f)
+}
+
+data class NotebookImageAttachment(
+    val id: Long,
+    val imagePath: String,
+    val targetEntryId: Long? = null,
+    val pageNumber: Int = 1,
+    val roundedCorners: Boolean = true,
+    val aspectRatio: NotebookImageAspect = NotebookImageAspect.FREE,
+    val widthFraction: Float = 0.48f,
+    val rotationDegrees: Float = 0f,
+    val offsetXFraction: Float = 0.5f,
+    val offsetYFraction: Float = 0.45f
+)
+
 enum class NotebookLineKind {
     META,
     TITLE,

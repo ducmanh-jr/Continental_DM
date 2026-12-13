@@ -191,6 +191,15 @@ fun PlansScreen(
         )
     }
 
+    val spanBars = remember(state.goals, state.habits, state.calendarEvents, zoneId) {
+        buildCalendarSpanBars(
+            goals = state.goals,
+            habits = state.habits,
+            events = state.calendarEvents,
+            zoneId = zoneId
+        )
+    }
+
     val sortedGoals = remember(state.goals, goalScopeFilter) {
         val base = if (goalScopeFilter == "ALL") state.goals else state.goals.filter { it.scope == goalScopeFilter }
         base.sortedWith(
@@ -400,6 +409,7 @@ fun PlansScreen(
                                 selectedDate = selectedCalendarDate,
                                 isMonthView = isMonthView,
                                 daySummaries = daySummaries,
+                                spanBars = spanBars,
                                 isEnglish = isEn,
                                 onSelectDate = { clickedDate ->
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

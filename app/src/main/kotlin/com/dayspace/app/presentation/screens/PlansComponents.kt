@@ -515,11 +515,76 @@ internal fun PlansEmptyStateCard(
     }
 }
 
+internal data class CalendarSpanBar(
+    val id: String,
+    val title: String,
+    val startDate: LocalDate,
+    val endDate: LocalDate,
+    val colorKey: String // "GOAL", "HABIT", "EVENT"
+)
+
+internal fun buildCalendarSpanBars(
+    goals: List<GoalEntity>,
+    habits: List<HabitEntity>,
+    events: List<CalendarEventEntity>,
+    zoneId: ZoneId = ZoneId.systemDefault()
+): List<CalendarSpanBar> {
+    val out = mutableListOf<CalendarSpanBar>()
+    goals.forEach { goal ->
+        val endMillis = goal.endDate ?: return@forEach
+        val start = Instant.ofEpochMilli(goal.startDate).atZone(zoneId).toLocalDate()
+        val end = Instant.ofEpochMilli(endMillis).atZone(zoneId).toLocalDate()
+        if (!end.isBefore(start)) {
+            out += CalendarSpanBar(
+                id = "goal_${goal.id}",
+                title = goal.title,
+                startDate = start,
+                endDate = end,
+                colorKey = "GOAL"
+            )
+        }
+    }
+    habits.forEach { habit ->
+        if (habit.chartScope == "MONTH" || habit.chartScope == "YEAR") {
+            val start = Instant.ofEpochMilli(habit.createdAt).atZone(zoneId).toLocalDate()
+            val end = if (habit.chartScope == "MONTH") {
+                YearMonth.from(start).atEndOfMonth()
+            } else {
+                LocalDate.of(start.year, 12, 31)
+            }
+            if (!end.isBefore(start)) {
+                out += CalendarSpanBar(
+                    id = "habit_${habit.id}",
+                    title = habit.title,
+                    startDate = start,
+                    endDate = end,
+                    colorKey = "HABIT"
+                )
+            }
+        }
+    }
+    events.forEach { ev ->
+        val start = Instant.ofEpochMilli(ev.startMillis).atZone(zoneId).toLocalDate()
+        val end = Instant.ofEpochMilli(ev.endMillis).atZone(zoneId).toLocalDate()
+        if (end.isAfter(start)) {
+            out += CalendarSpanBar(
+                id = "event_${ev.id}",
+                title = ev.title,
+                startDate = start,
+                endDate = end,
+                colorKey = "EVENT"
+            )
+        }
+    }
+    return out
+}
+
 @Composable
 internal fun InteractiveCalendarCard(
     selectedDate: LocalDate,
     isMonthView: Boolean,
     daySummaries: Map<LocalDate, DayCalendarSummary>,
+    spanBars: List<CalendarSpanBar> = emptyList(),
     isEnglish: Boolean,
     onSelectDate: (LocalDate) -> Unit,
     onToggleMonthView: (Boolean) -> Unit,
@@ -680,22 +745,91 @@ internal fun InteractiveCalendarCard(
                     val cells = remember(ym) { buildMonthCalendarCells(ym) }
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         cells.chunked(7).forEach { week ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                week.forEach { cellDate ->
-                                    if (cellDate == null) {
-                                        Spacer(modifier = Modifier.weight(1f))
-                                    } else {
-                                        CalendarDayCell(
-                                            date = cellDate,
-                                            isSelected = cellDate == selectedDate,
-                                            isToday = cellDate == today,
-                                            summary = daySummaries[cellDate],
-                                            onClick = { onSelectDate(cellDate) },
-                                            modifier = Modifier.weight(1f)
+                            val firstNonNullIdx = week.indexOfFirst { it != null }
+                            val lastNonNullIdx = week.indexOfLast { it != null }
+                            val weekStartDate = if (firstNonNullIdx >= 0) week[firstNonNullIdx] else null
+                            val weekEndDate = if (lastNonNullIdx >= 0) week[lastNonNullIdx] else null
+                            val weekSpans = remember(spanBars, weekStartDate, weekEndDate) {
+                                if (weekStartDate == null || weekEndDate == null) emptyList()
+                                else spanBars.filter { bar ->
+                                    !bar.endDate.isBefore(weekStartDate) && !bar.startDate.isAfter(weekEndDate)
+                                }.take(3)
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    week.forEach { cellDate ->
+                                        if (cellDate == null) {
+                                            Spacer(modifier = Modifier.weight(1f))
+                                        } else {
+                                            CalendarDayCell(
+                                                date = cellDate,
+                                                isSelected = cellDate == selectedDate,
+                                                isToday = cellDate == today,
+                                                summary = daySummaries[cellDate],
+                                                onClick = { onSelectDate(cellDate) },
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                    }
+                                }
+                                weekSpans.forEach { bar ->
+                                    val startCol = (0..6).firstOrNull { idx ->
+                                        val d = week[idx]
+                                        d != null && !d.isBefore(bar.startDate)
+                                    } ?: 0
+                                    val endCol = (6 downTo 0).firstOrNull { idx ->
+                                        val d = week[idx]
+                                        d != null && !d.isAfter(bar.endDate)
+                                    } ?: 6
+                                    if (endCol >= startCol) {
+                                        val barAccent = when (bar.colorKey) {
+                                            "GOAL" -> DaySpaceTheme.colors.folderAmber
+                                            "HABIT" -> DaySpaceTheme.colors.success
+                                            else -> MaterialTheme.colorScheme.primary
+                                        }
+                                        val isStartClipped = week[startCol] != bar.startDate
+                                        val isEndClipped = week[endCol] != bar.endDate
+                                        val barShape = RoundedCornerShape(
+                                            topStart = if (isStartClipped) 2.dp else 6.dp,
+                                            bottomStart = if (isStartClipped) 2.dp else 6.dp,
+                                            topEnd = if (isEndClipped) 2.dp else 6.dp,
+                                            bottomEnd = if (isEndClipped) 2.dp else 6.dp
                                         )
+                                        Row(modifier = Modifier.fillMaxWidth()) {
+                                            if (startCol > 0) {
+                                                Spacer(modifier = Modifier.weight(startCol.toFloat()))
+                                            }
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight((endCol - startCol + 1).toFloat())
+                                                    .height(15.dp)
+                                                    .clip(barShape)
+                                                    .background(barAccent.copy(alpha = 0.13f))
+                                                    .border(
+                                                        width = 0.6.dp,
+                                                        color = barAccent.copy(alpha = 0.32f),
+                                                        shape = barShape
+                                                    )
+                                                    .padding(horizontal = 6.dp),
+                                                contentAlignment = Alignment.CenterStart
+                                            ) {
+                                                Text(
+                                                    text = bar.title,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 9.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    color = DaySpaceTheme.colors.textPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            if (endCol < 6) {
+                                                Spacer(modifier = Modifier.weight((6 - endCol).toFloat()))
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -1814,48 +1948,116 @@ internal fun MinimalWhiteHabitCard(
                 }
             }
 
-            // Dedicated 24-week GitHub-style heatmap for THIS habit only
-            Spacer(modifier = Modifier.height(12.dp))
-            val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-            val emptyScheduledColor = if (isDark) Color(0xFF1E242C) else Color(0xFFEBEDF0)
-            val emptyRestColor = if (isDark) Color(0xFF141920) else Color(0xFFF4F5F7)
-            val doneCellColor = if (isDark) Color(0xFF26A641) else Color(0xFF30A14E)
-            val totalCells = 24 * 7
-            val startDate = remember(today) { today.minusDays((totalCells - 1).toLong()) }
-            val weekColumns = remember(startDate, doneDates, scheduledDays) {
-                (0 until totalCells).map { offset ->
-                    val d = startDate.plusDays(offset.toLong())
-                    val key = d.toString()
-                    when {
-                        key in doneDates -> 2
-                        d.dayOfWeek.value in scheduledDays -> 1
-                        else -> 0
+            // Heatmap chart: only shown for MONTH (exact days in month) or YEAR (full year)
+            if (habit.chartScope == "MONTH" || habit.chartScope == "YEAR") {
+                Spacer(modifier = Modifier.height(12.dp))
+                val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+                val emptyScheduledColor = if (isDark) Color(0xFF1E242C) else Color(0xFFEBEDF0)
+                val emptyRestColor = if (isDark) Color(0xFF141920) else Color(0xFFF4F5F7)
+                val doneCellColor = if (isDark) Color(0xFF26A641) else Color(0xFF30A14E)
+
+                if (habit.chartScope == "MONTH") {
+                    val ym = remember(today) { java.time.YearMonth.from(today) }
+                    val daysInMonth = ym.lengthOfMonth()
+                    val monthStates = remember(ym, doneDates, scheduledDays) {
+                        (1..daysInMonth).map { dayOfMonth ->
+                            val d = ym.atDay(dayOfMonth)
+                            val key = d.toString()
+                            when {
+                                key in doneDates -> 2
+                                d.dayOfWeek.value in scheduledDays -> 1
+                                else -> 0
+                            }
+                        }
                     }
-                }.chunked(7)
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(2.5.dp)
-            ) {
-                weekColumns.forEach { week ->
+                    val colsPerRow = (daysInMonth + 1) / 2
+                    val rows = monthStates.chunked(colsPerRow)
                     Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.5.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        week.forEach { stateCode ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(
-                                        when (stateCode) {
-                                            2 -> doneCellColor
-                                            1 -> emptyScheduledColor
-                                            else -> emptyRestColor
-                                        }
+                        Text(
+                            text = if (isEnglish) "Month ${ym.monthValue}/${ym.year} ($daysInMonth days)" else "Tháng ${ym.monthValue}/${ym.year} ($daysInMonth ngày)",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            color = DaySpaceTheme.colors.textSecondary
+                        )
+                        rows.forEach { rowCells ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                rowCells.forEach { stateCode ->
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .aspectRatio(1f)
+                                            .clip(RoundedCornerShape(3.dp))
+                                            .background(
+                                                when (stateCode) {
+                                                    2 -> doneCellColor
+                                                    1 -> emptyScheduledColor
+                                                    else -> emptyRestColor
+                                                }
+                                            )
                                     )
-                            )
+                                }
+                                repeat(colsPerRow - rowCells.size) {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val yearStart = remember(today.year) { LocalDate.of(today.year, 1, 1) }
+                    val yearDaysCount = remember(today.year) { yearStart.lengthOfYear() }
+                    val weekColumns = remember(yearStart, yearDaysCount, doneDates, scheduledDays) {
+                        (0 until yearDaysCount).map { offset ->
+                            val d = yearStart.plusDays(offset.toLong())
+                            val key = d.toString()
+                            when {
+                                key in doneDates -> 2
+                                d.dayOfWeek.value in scheduledDays -> 1
+                                else -> 0
+                            }
+                        }.chunked(7)
+                    }
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = if (isEnglish) "Year ${today.year} ($yearDaysCount days)" else "Năm ${today.year} ($yearDaysCount ngày)",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 10.sp,
+                            color = DaySpaceTheme.colors.textSecondary
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(1.5.dp)
+                        ) {
+                            weekColumns.forEach { week ->
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(1.5.dp)
+                                ) {
+                                    week.forEach { stateCode ->
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .aspectRatio(1f)
+                                                .clip(RoundedCornerShape(1.5.dp))
+                                                .background(
+                                                    when (stateCode) {
+                                                        2 -> doneCellColor
+                                                        1 -> emptyScheduledColor
+                                                        else -> emptyRestColor
+                                                    }
+                                                )
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

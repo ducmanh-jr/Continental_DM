@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -1426,9 +1427,9 @@ private fun WeeklyTrendsCard(
             ) {
                 Text(
                     text = if (isEnglish) {
-                        "Screen-on blocks (6am–6am) · Swipe left for history"
+                        "Screen-on blocks · Swipe left for history"
                     } else {
-                        "Khoảng bật – tắt máy (6h–6h) · Kéo sang trái xem lịch sử"
+                        "Khoảng bật – tắt máy · Kéo sang trái xem lịch sử"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = DaySpaceTheme.colors.textSecondary
@@ -1443,27 +1444,27 @@ private fun WeeklyTrendsCard(
                     horizontalAlignment = Alignment.End
                 ) {
                     Spacer(modifier = Modifier.height(winBarHeight + 6.dp))
-                    Box(modifier = Modifier.height(chartHeight)) {
+                    Box(modifier = Modifier.width(30.dp).height(chartHeight)) {
                         val timeMarkers = listOf(
                             0f to "6h",
                             0.25f to "12h",
                             0.50f to "18h",
                             (16f / 24f) to "22h",
-                            0.75f to "0h",
                             1.0f to "6h"
                         )
-                        Column(
-                            modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.SpaceBetween,
-                            horizontalAlignment = Alignment.End
-                        ) {
-                            // Render 6h, 12h, 18h, 22h, 0h, 6h aligned cleanly
-                            Text("6h", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = DaySpaceTheme.colors.textSecondary)
-                            Text("12h", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = DaySpaceTheme.colors.textSecondary)
-                            Text("18h", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = DaySpaceTheme.colors.textSecondary)
-                            Text("22h", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color(0xFF6366F1))
-                            Text("0h", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = DaySpaceTheme.colors.textSecondary)
-                            Text("6h", style = MaterialTheme.typography.labelSmall, fontSize = 10.sp, color = DaySpaceTheme.colors.textSecondary)
+                        timeMarkers.forEach { (frac, lbl) ->
+                            val isNightMark = lbl == "22h"
+                            val yOffset = (chartHeight - 12.dp) * frac
+                            Text(
+                                text = lbl,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 10.sp,
+                                fontWeight = if (isNightMark) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isNightMark) Color(0xFF6366F1) else DaySpaceTheme.colors.textSecondary,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .offset(y = yOffset)
+                            )
                         }
                     }
                 }

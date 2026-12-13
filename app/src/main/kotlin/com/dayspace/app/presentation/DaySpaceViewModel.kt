@@ -36,6 +36,7 @@ import com.dayspace.app.domain.model.CustomHomeSpaceCodec
 import com.dayspace.app.domain.model.CustomSpacePurpose
 import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.domain.model.NotebookEntry
+import com.dayspace.app.domain.model.NotebookImageAttachment
 import com.dayspace.app.domain.model.NotebookKind
 import com.dayspace.app.domain.model.TaskStatus
 import com.dayspace.app.domain.model.UtilityFolderType
@@ -463,11 +464,86 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun deleteNotebookEntry(kind: NotebookKind, entryId: Long) {
         val cur = _notebookData.value
         val updated = when (kind) {
-            NotebookKind.JOURNAL -> cur.copy(journalEntries = cur.journalEntries.filterNot { it.id == entryId })
-            NotebookKind.NOTE -> cur.copy(noteEntries = cur.noteEntries.filterNot { it.id == entryId })
+            NotebookKind.JOURNAL -> cur.copy(
+                journalEntries = cur.journalEntries.filterNot { it.id == entryId },
+                journalImages = cur.journalImages.map { img ->
+                    if (img.targetEntryId == entryId) img.copy(targetEntryId = null) else img
+                }
+            )
+            NotebookKind.NOTE -> cur.copy(
+                noteEntries = cur.noteEntries.filterNot { it.id == entryId },
+                noteImages = cur.noteImages.map { img ->
+                    if (img.targetEntryId == entryId) img.copy(targetEntryId = null) else img
+                }
+            )
         }
         _notebookData.value = updated
         NotebookStorage.save(getApplication(), updated)
+    }
+
+    fun updateNotebookEntry(kind: NotebookKind, entryId: Long, title: String, body: String) {
+        val cleanBody = body.trim()
+        val cleanTitle = title.trim()
+        if (cleanBody.isEmpty() && cleanTitle.isEmpty()) return
+        val finalBody = cleanBody.ifEmpty { cleanTitle }
+        val cur = _notebookData.value
+        val updated = when (kind) {
+            NotebookKind.JOURNAL -> cur.copy(
+                journalEntries = cur.journalEntries.map { e ->
+                    if (e.id == entryId) e.copy(title = cleanTitle, body = finalBody) else e
+                }
+            )
+            NotebookKind.NOTE -> cur.copy(
+                noteEntries = cur.noteEntries.map { e ->
+                    if (e.id == entryId) e.copy(title = cleanTitle, body = finalBody) else e
+                }
+            )
+        }
+        _notebookData.value = updated
+        NotebookStorage.save(getApplication(), updated)
+    }
+
+    fun saveNotebookImage(kind: NotebookKind, image: NotebookImageAttachment) {
+        val cur = _notebookData.value
+        val updated = when (kind) {
+            NotebookKind.JOURNAL -> {
+                val exists = cur.journalImages.any { it.id == image.id }
+                val nextList = if (exists) {
+                    cur.journalImages.map { if (it.id == image.id) image else it }
+                } else {
+                    cur.journalImages + image
+                }
+                cur.copy(journalImages = nextList)
+            }
+            NotebookKind.NOTE -> {
+                val exists = cur.noteImages.any { it.id == image.id }
+                val nextList = if (exists) {
+                    cur.noteImages.map { if (it.id == image.id) image else it }
+                } else {
+                    cur.noteImages + image
+                }
+                cur.copy(noteImages = nextList)
+            }
+        }
+        _notebookData.value = updated
+        NotebookStorage.save(getApplication(), updated)
+    }
+
+    fun deleteNotebookImage(kind: NotebookKind, imageId: Long) {
+        val cur = _notebookData.value
+        val target = when (kind) {
+            NotebookKind.JOURNAL -> cur.journalImages.firstOrNull { it.id == imageId }
+            NotebookKind.NOTE -> cur.noteImages.firstOrNull { it.id == imageId }
+        }
+        val updated = when (kind) {
+            NotebookKind.JOURNAL -> cur.copy(journalImages = cur.journalImages.filterNot { it.id == imageId })
+            NotebookKind.NOTE -> cur.copy(noteImages = cur.noteImages.filterNot { it.id == imageId })
+        }
+        _notebookData.value = updated
+        NotebookStorage.save(getApplication(), updated)
+        target?.imagePath?.let { path ->
+            runCatching { java.io.File(path).delete() }
+        }
     }
 
     fun createCustomHomeSpace(

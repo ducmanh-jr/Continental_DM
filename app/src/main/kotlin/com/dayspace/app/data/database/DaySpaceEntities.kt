@@ -94,6 +94,7 @@ data class HabitEntity(
     val title: String,
     val description: String = "",
     val frequencyDays: String = "1,2,3,4,5,6,7", // 1=Mon..7=Sun
+    val chartScope: String = "WEEK", // DAY, WEEK, MONTH, YEAR
     val colorHex: Long = 0xFF0F6CBD,
     val createdAt: Long = System.currentTimeMillis()
 )

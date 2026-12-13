@@ -656,6 +656,7 @@ class DaySpaceRepository(private val context: Context) {
                 put("title", h.title)
                 put("description", h.description)
                 put("frequencyDays", h.frequencyDays)
+                put("chartScope", h.chartScope)
                 put("colorHex", h.colorHex)
                 put("createdAt", h.createdAt)
                 put("completedDates", datesArr)
@@ -940,6 +941,7 @@ class DaySpaceRepository(private val context: Context) {
                         title = obj.getString("title"),
                         description = obj.optString("description", ""),
                         frequencyDays = obj.optString("frequencyDays", "1,2,3,4,5,6,7"),
+                        chartScope = obj.optString("chartScope", "WEEK"),
                         colorHex = obj.optLong("colorHex", 0xFF0F6CBD),
                         createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                     )

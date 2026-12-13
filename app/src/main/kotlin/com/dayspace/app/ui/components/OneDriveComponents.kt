@@ -23,9 +23,9 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.delay
@@ -148,7 +148,7 @@ fun OneDriveTopBar(
             .padding(horizontal = 16.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left circular Avatar (tap -> Me tab, hold -> Home gesture pad, 3x tap in custom space -> Home 1)
+        // Left circular Avatar (tap -> Me tab, swipe down -> Home gesture pad, 3x tap in custom space -> Home 1)
         val hasAvatar = avatarPath.isNotBlank() && File(avatarPath).exists()
         val haptic = LocalHapticFeedback.current
         val scope = rememberCoroutineScope()
@@ -156,37 +156,20 @@ fun OneDriveTopBar(
         val currentOnAvatarHoldActivate by rememberUpdatedState(onAvatarHoldActivate)
         val currentEnableTripleTap by rememberUpdatedState(enableAvatarTripleTap)
         val currentOnAvatarTripleTap by rememberUpdatedState(onAvatarTripleTap)
-        var isHoldingAvatar by remember { mutableStateOf(false) }
-        var holdActivated by remember { mutableStateOf(false) }
+        var isDraggingAvatar by remember { mutableStateOf(false) }
+        var dragProgress by remember { mutableFloatStateOf(0f) }
         var avatarTapCount by remember { mutableIntStateOf(0) }
         var pendingTapJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-        val holdProgress = remember { androidx.compose.animation.core.Animatable(0f) }
-
-        LaunchedEffect(isHoldingAvatar) {
-            if (isHoldingAvatar) {
-                holdActivated = false
-                holdProgress.snapTo(0f)
-                holdProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = androidx.compose.animation.core.tween(
-                        durationMillis = 700,
-                        easing = androidx.compose.animation.core.LinearEasing
-                    )
-                )
-                if (isHoldingAvatar) {
-                    holdActivated = true
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    currentOnAvatarHoldActivate()
-                }
-            } else {
-                holdProgress.snapTo(0f)
-            }
-        }
 
         val avatarScale by animateFloatAsState(
-            targetValue = if (isHoldingAvatar) 1.16f else 1f,
+            targetValue = if (isDraggingAvatar) 1.12f else 1f,
             animationSpec = DaySpaceMotionSpecs.SnappySpring,
-            label = "avatarHoldScale"
+            label = "avatarDragScale"
+        )
+        val avatarPullOffset by animateFloatAsState(
+            targetValue = if (isDraggingAvatar) dragProgress * 8f else 0f,
+            animationSpec = DaySpaceMotionSpecs.SnappySpring,
+            label = "avatarDragOffset"
         )
 
         Box(
@@ -195,20 +178,19 @@ fun OneDriveTopBar(
                 .graphicsLayer {
                     scaleX = avatarScale
                     scaleY = avatarScale
+                    translationY = avatarPullOffset * density
                 },
             contentAlignment = Alignment.Center
         ) {
-            if (isHoldingAvatar && holdProgress.value > 0f) {
+            if (isDraggingAvatar && dragProgress > 0f) {
                 val ringColor = MaterialTheme.colorScheme.primary
-                val p = holdProgress.value
+                val p = dragProgress
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    // Expanding outer halo pulse
                     val haloRadius = (size.minDimension / 2f) * (0.85f + 0.35f * p)
                     drawCircle(
                         color = ringColor.copy(alpha = (1f - p) * 0.35f),
                         radius = haloRadius
                     )
-                    // Glowing progress arc
                     drawArc(
                         color = ringColor.copy(alpha = 0.25f),
                         startAngle = 0f,
@@ -243,13 +225,40 @@ fun OneDriveTopBar(
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.primary)
                     .pointerInput(Unit) {
+                        val thresholdPx = 32.dp.toPx()
+                        val slopPx = viewConfiguration.touchSlop
                         awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            isHoldingAvatar = true
-                            val up = waitForUpOrCancellation()
-                            val wasActivated = holdActivated
-                            isHoldingAvatar = false
-                            if (up != null && !wasActivated) {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            var totalDy = 0f
+                            var totalDx = 0f
+                            var movedBeyondSlop = false
+                            var activated = false
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    break
+                                }
+                                val delta = change.positionChange()
+                                totalDy += delta.y
+                                totalDx += delta.x
+                                if (!movedBeyondSlop && (kotlin.math.abs(totalDy) > slopPx || kotlin.math.abs(totalDx) > slopPx)) {
+                                    movedBeyondSlop = true
+                                }
+                                if (totalDy > 4.dp.toPx()) {
+                                    isDraggingAvatar = true
+                                    dragProgress = (totalDy / thresholdPx).coerceIn(0f, 1f)
+                                    change.consume()
+                                    if (!activated && totalDy >= thresholdPx) {
+                                        activated = true
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        currentOnAvatarHoldActivate()
+                                    }
+                                }
+                            }
+                            isDraggingAvatar = false
+                            dragProgress = 0f
+                            if (!activated && !movedBeyondSlop) {
                                 if (!currentEnableTripleTap) {
                                     avatarTapCount = 0
                                     pendingTapJob?.cancel()

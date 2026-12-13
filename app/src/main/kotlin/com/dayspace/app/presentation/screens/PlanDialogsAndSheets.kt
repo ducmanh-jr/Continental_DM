@@ -1038,6 +1038,9 @@ fun HabitEditorDialog(
     var selectedDays by remember(initialHabit?.id) {
         mutableStateOf(initialHabit?.scheduledDaysSet() ?: setOf(1, 2, 3, 4, 5, 6, 7))
     }
+    var chartScope by remember(initialHabit?.id) {
+        mutableStateOf(initialHabit?.chartScope ?: "WEEK")
+    }
 
     val dayLabels = if (isEnglish) {
         listOf(1 to "Mon", 2 to "Tue", 3 to "Wed", 4 to "Thu", 5 to "Fri", 6 to "Sat", 7 to "Sun")
@@ -1086,6 +1089,8 @@ fun HabitEditorDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -1131,6 +1136,23 @@ fun HabitEditorDialog(
                                 else -> selectedDays
                             }
                         }
+                    )
+                    Text(
+                        text = if (isEnglish) "Tracking chart" else "Biểu đồ theo dõi",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DaySpaceTheme.colors.textPrimary
+                    )
+                    AnswerChoiceGrid(
+                        options = listOf(
+                            Triple("A", "DAY", if (isEnglish) "Daily" else "Theo ngày"),
+                            Triple("B", "WEEK", if (isEnglish) "Weekly" else "Theo tuần"),
+                            Triple("C", "MONTH", if (isEnglish) "Monthly" else "Theo tháng"),
+                            Triple("D", "YEAR", if (isEnglish) "Yearly" else "Theo năm")
+                        ),
+                        selectedKey = chartScope,
+                        columns = 2,
+                        onSelect = { chartScope = it }
                     )
                     Text(
                         text = if (isEnglish) "Custom days" else "Tùy chỉnh các ngày trong tuần",
@@ -1197,7 +1219,8 @@ fun HabitEditorDialog(
                                 base.copy(
                                     title = title.trim(),
                                     description = desc.trim(),
-                                    frequencyDays = freq
+                                    frequencyDays = freq,
+                                    chartScope = chartScope
                                 )
                             )
                         }

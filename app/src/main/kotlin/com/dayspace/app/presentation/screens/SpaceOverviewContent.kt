@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -865,7 +866,7 @@ private fun SleepWakeScreenTimeCard(
     }
 
     val trackColor = if (isDark) Color(0xFF2D2A4A) else Color(0xFFF3F2FC)
-    val nightBandColor = if (isDark) Color(0xFF1F1C38) else Color(0xFFECEAFD)
+    val nightBandColor = if (isDark) Color(0xFF14112B) else Color(0xFFD7D2FA)
     val gridColor = DaySpaceTheme.colors.divider.copy(alpha = 0.55f)
 
     Surface(
@@ -890,7 +891,7 @@ private fun SleepWakeScreenTimeCard(
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text = if (isEn) "Phone Rhythm (6h–6h)" else "Nhịp dùng máy (6h–6h)",
+                        text = if (isEn) "Phone Rhythm" else "Nhịp dùng máy",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = DaySpaceTheme.colors.textPrimary
@@ -941,9 +942,9 @@ private fun SleepWakeScreenTimeCard(
                 ) {
                     Text(
                         text = if (isEn) {
-                            "Tap to grant Usage Access so your 6h–6h pick-up & lock rhythm appears here."
+                            "Tap to grant Usage Access so your pick-up & lock rhythm appears here."
                         } else {
-                            "Chạm để cấp quyền Thống kê sử dụng và xem biểu đồ bật/tắt máy 6h–6h."
+                            "Chạm để cấp quyền Thống kê sử dụng và xem biểu đồ bật/tắt máy."
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = DaySpaceTheme.colors.textSecondary,
@@ -957,24 +958,34 @@ private fun SleepWakeScreenTimeCard(
                         .fillMaxWidth()
                         .height(chartHeight + 22.dp)
                 ) {
-                    // Fixed Y-axis time labels (6h -> 6h next day)
-                    Column(
+                    // Fixed Y-axis time labels aligned to exact fractional intervals (6h, 12h, 18h, 22h, 6h)
+                    val tickMarkers = listOf(
+                        0f to "6h",
+                        0.25f to "12h",
+                        0.50f to "18h",
+                        (16f / 24f) to "22h",
+                        1f to "6h"
+                    )
+                    Box(
                         modifier = Modifier
                             .width(30.dp)
-                            .height(chartHeight),
-                        verticalArrangement = Arrangement.SpaceBetween
+                            .height(chartHeight)
                     ) {
-                        listOf("6h", "12h", "18h", "0h", "6h").forEach { lbl ->
+                        tickMarkers.forEach { (frac, lbl) ->
+                            val isNightMark = lbl == "22h"
+                            val yOffset = (chartHeight - 12.dp) * frac
                             Text(
                                 text = lbl,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontSize = 10.sp,
-                                color = DaySpaceTheme.colors.textSecondary
+                                fontWeight = if (isNightMark) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isNightMark) accentIndigo else DaySpaceTheme.colors.textSecondary,
+                                modifier = Modifier.offset(y = yOffset)
                             )
                         }
                     }
 
-                    // Horizontally scrollable multi-day 6h-6h timeline
+                    // Horizontally scrollable multi-day timeline
                     val displayDays = if (days.isNotEmpty()) days else emptyList()
                     Box(
                         modifier = Modifier
@@ -990,26 +1001,26 @@ private fun SleepWakeScreenTimeCard(
                                 .width(totalWidth)
                                 .fillMaxHeight()
                         ) {
-                            // Subtle 22h-6h night background band + horizontal dashed grid lines
+                            // Darker 10h (22:00) -> 6h night background band + horizontal dashed grid lines
                             Canvas(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(chartHeight)
                             ) {
-                                val nightTop = size.height * (16f / 24f) // 22:00 = 16h after 06:00
+                                val nightTop = size.height * (16f / 24f) // 22:00 (10h) = 16h after 06:00
                                 drawRect(
-                                    color = nightBandColor.copy(alpha = 0.65f),
+                                    color = nightBandColor.copy(alpha = 0.88f),
                                     topLeft = Offset(0f, nightTop),
                                     size = Size(size.width, size.height - nightTop)
                                 )
                                 val dash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
-                                listOf(0f, 0.25f, 0.5f, 0.75f, 1f).forEach { frac ->
+                                listOf(0f, 0.25f, 0.5f, 16f / 24f, 1f).forEach { frac ->
                                     val y = size.height * frac
                                     drawLine(
-                                        color = gridColor,
+                                        color = if (frac == 16f / 24f) accentIndigo.copy(alpha = 0.35f) else gridColor,
                                         start = Offset(0f, y),
                                         end = Offset(size.width, y),
-                                        strokeWidth = 0.8.dp.toPx(),
+                                        strokeWidth = if (frac == 16f / 24f) 1.dp.toPx() else 0.8.dp.toPx(),
                                         pathEffect = dash
                                     )
                                 }
