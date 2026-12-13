@@ -1,6 +1,6 @@
 {
-  "versionCode": 102,
-  "versionName": "1.1.1",
+  "versionCode": 103,
+  "versionName": "1.1.2",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Gộp liền các khoảng dùng máy có thời gian tắt dưới 1 giờ trên sơ đồ Nhịp dùng máy 6h–6h (chỉ chừa khoảng trống khi tắt máy từ 1 giờ trở lên)\n• Thu gọn bề rộng cột (12dp/thanh, 28dp/cột) giúp hiển thị nhiều ngày hơn cùng lúc trên màn hình"
+  "changelog": "• Sửa ô nhập Quyển vở hiển thị phía trên bàn phím, cho phép xuống dòng nhiều dòng và chạm để sửa/xóa đoạn đã ghi\n• Thêm tính năng chèn & tùy chỉnh ảnh vào vở (chọn mục đặt, bo góc, tỷ lệ, kích thước, xoay mọi góc độ)\n• Đổi thao tác icon cá nhân sang chạm kéo xuống để mở bảng cử chỉ\n• Biểu đồ thói quen chỉ hiển thị khi chọn Theo tháng (đúng số ngày) hoặc Theo năm (đầy đủ cả năm)\n• Cập nhật biểu đồ Nhịp dùng máy: bỏ (6h–6h), thêm mốc 22h và làm đậm vùng nền đêm 22h–6h\n• Thêm thanh ngang tinh giản theo dõi mục tiêu/thói quen dài ngày trên Lịch tháng"
 }
