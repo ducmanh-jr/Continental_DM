@@ -88,6 +88,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -95,7 +96,9 @@ import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -133,13 +136,35 @@ fun NotebookBookScreen(
     BackHandler { onBack() }
 
     val context = LocalContext.current
+    val density = LocalDensity.current
+    val configuration = LocalConfiguration.current
+    val textMeasurer = rememberTextMeasurer()
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val pages = remember(entries, hasTrailingBlankPage, isEnglish) {
+    val availableLineWidthPx = remember(configuration.screenWidthDp, density) {
+        with(density) { (configuration.screenWidthDp.dp - 92.dp).toPx().roundToInt().coerceAtLeast(120) }
+    }
+    val pages = remember(entries, hasTrailingBlankPage, isEnglish, availableLineWidthPx) {
         NotebookPaginator.paginate(
             entries = entries,
             isEnglish = isEnglish,
-            hasTrailingBlankPage = hasTrailingBlankPage
+            hasTrailingBlankPage = hasTrailingBlankPage,
+            lineWrapper = { text, isBold ->
+                val layout = textMeasurer.measure(
+                    text = text,
+                    style = TextStyle(
+                        fontSize = 13.5.sp,
+                        fontWeight = if (isBold) FontWeight.Bold else FontWeight.Normal,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false)
+                    ),
+                    constraints = Constraints(maxWidth = availableLineWidthPx)
+                )
+                (0 until layout.lineCount).map { lineIdx ->
+                    val start = layout.getLineStart(lineIdx)
+                    val end = layout.getLineEnd(lineIdx, visibleEnd = true)
+                    text.substring(start, end).trimEnd()
+                }.filter { it.isNotEmpty() }.ifEmpty { listOf(text) }
+            }
         )
     }
 
@@ -327,21 +352,35 @@ fun NotebookBookScreen(
             }
         }
 
-        // Ruled-Paper HorizontalPager (20 fixed-height lines per page + attached images)
+    // Keep draft image on whichever page the user navigates to while placing it
+    LaunchedEffect(pagerState.currentPage) {
+        val draft = editingImageDraft
+        if (draft != null) {
+            val targetPage = pagerState.currentPage + 1
+            if (draft.pageNumber != targetPage) {
+                editingImageDraft = draft.copy(pageNumber = targetPage)
+            }
+        }
+    }
+
+    // Ruled-Paper HorizontalPager (20 fixed-height lines per page + attached images)
         HorizontalPager(
             state = pagerState,
+            userScrollEnabled = editingImageDraft == null,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 4.dp)
         ) { pageIdx ->
             val page = pages[pageIdx]
-            val pageImages = remember(images, page.pageNumber) {
-                images.filter { it.pageNumber == page.pageNumber }
+            val draft = editingImageDraft
+            val pageImages = remember(images, page.pageNumber, draft?.id) {
+                images.filter { it.pageNumber == page.pageNumber && it.id != draft?.id }
             }
             RuledNotebookPageCard(
                 page = page,
                 pageImages = pageImages,
+                draftImage = draft?.takeIf { it.pageNumber == page.pageNumber },
                 paperBg = paperBg,
                 ruleColor = ruleColor,
                 marginLineColor = marginLineColor,
@@ -350,19 +389,56 @@ fun NotebookBookScreen(
                 isDark = isDark,
                 isEnglish = isEnglish,
                 onTapEntry = { entryId ->
-                    editingEntry = entries.firstOrNull { it.id == entryId }
+                    if (editingImageDraft == null) {
+                        editingEntry = entries.firstOrNull { it.id == entryId }
+                    }
                 },
                 onLongPressEntry = { entryId ->
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    editingEntry = entries.firstOrNull { it.id == entryId }
+                    if (editingImageDraft == null) {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        editingEntry = entries.firstOrNull { it.id == entryId }
+                    }
                 },
                 onTapImage = { img -> editingImageDraft = img },
                 onMoveImage = { img, newX, newY ->
                     onSaveImage(img.copy(offsetXFraction = newX, offsetYFraction = newY))
-                }
+                },
+                onUpdateDraftImage = { updatedDraft -> editingImageDraft = updatedDraft }
             )
         }
 
+        val activeDraft = editingImageDraft
+        if (activeDraft != null) {
+            val isExisting = images.any { it.id == activeDraft.id }
+            NotebookImageInlineControlsBar(
+                draft = activeDraft,
+                entries = entries,
+                pages = pages,
+                isExisting = isExisting,
+                isEnglish = isEnglish,
+                accentIndigo = accentIndigo,
+                ruleColor = ruleColor,
+                isDark = isDark,
+                onUpdateDraft = { updated ->
+                    editingImageDraft = updated
+                    val targetIdx = (updated.pageNumber - 1).coerceIn(0, pages.lastIndex.coerceAtLeast(0))
+                    if (targetIdx != pagerState.currentPage) {
+                        scope.launch { pagerState.animateScrollToPage(targetIdx) }
+                    }
+                },
+                onCancel = { editingImageDraft = null },
+                onDelete = if (isExisting) {
+                    {
+                        onDeleteImage(activeDraft.id)
+                        editingImageDraft = null
+                    }
+                } else null,
+                onSave = {
+                    onSaveImage(activeDraft)
+                    editingImageDraft = null
+                }
+            )
+        } else {
         // Floating Feed-Style Composer Bar (stays above IME keyboard)
         Surface(
             color = if (isDark) MaterialTheme.colorScheme.surface else Color.White,
@@ -479,6 +555,7 @@ fun NotebookBookScreen(
                 }
             }
         }
+        }
     }
 
     editingEntry?.let { entry ->
@@ -517,30 +594,6 @@ fun NotebookBookScreen(
                     Text(if (isEnglish) "Cancel" else "Hủy")
                 }
             }
-        )
-    }
-
-    editingImageDraft?.let { draft ->
-        val isExisting = images.any { it.id == draft.id }
-        NotebookImageEditorDialog(
-            initial = draft,
-            entries = entries,
-            pages = pages,
-            isExisting = isExisting,
-            isEnglish = isEnglish,
-            onDismiss = { editingImageDraft = null },
-            onSave = { saved ->
-                onSaveImage(saved)
-                editingImageDraft = null
-                val targetPageIndex = (saved.pageNumber - 1).coerceIn(0, pages.lastIndex.coerceAtLeast(0))
-                scope.launch { pagerState.animateScrollToPage(targetPageIndex) }
-            },
-            onDelete = if (isExisting) {
-                {
-                    onDeleteImage(draft.id)
-                    editingImageDraft = null
-                }
-            } else null
         )
     }
 }
@@ -636,277 +689,49 @@ private fun NotebookEntryEditDialog(
 }
 
 @Composable
-private fun NotebookImageEditorDialog(
-    initial: NotebookImageAttachment,
+private fun NotebookImageInlineControlsBar(
+    draft: NotebookImageAttachment,
     entries: List<NotebookEntry>,
     pages: List<NotebookPage>,
     isExisting: Boolean,
     isEnglish: Boolean,
-    onDismiss: () -> Unit,
-    onSave: (NotebookImageAttachment) -> Unit,
-    onDelete: (() -> Unit)?
+    accentIndigo: Color,
+    ruleColor: Color,
+    isDark: Boolean,
+    onUpdateDraft: (NotebookImageAttachment) -> Unit,
+    onCancel: () -> Unit,
+    onDelete: (() -> Unit)?,
+    onSave: () -> Unit
 ) {
-    var targetEntryId by remember(initial.id) { mutableStateOf(initial.targetEntryId) }
-    var pageNumber by remember(initial.id) { mutableIntStateOf(initial.pageNumber) }
-    var roundedCorners by remember(initial.id) { mutableStateOf(initial.roundedCorners) }
-    var aspectRatio by remember(initial.id) { mutableStateOf(initial.aspectRatio) }
-    var widthFraction by remember(initial.id) { mutableFloatStateOf(initial.widthFraction) }
-    var rotationDegrees by remember(initial.id) { mutableFloatStateOf(initial.rotationDegrees) }
-    var offsetXFraction by remember(initial.id) { mutableFloatStateOf(initial.offsetXFraction) }
-    var offsetYFraction by remember(initial.id) { mutableFloatStateOf(initial.offsetYFraction) }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    Surface(
+        color = if (isDark) MaterialTheme.colorScheme.surface else Color.White,
+        shadowElevation = 6.dp,
+        shape = RoundedCornerShape(22.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 6.dp)
+            .border(1.dp, ruleColor, RoundedCornerShape(22.dp))
     ) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 4.dp,
-            shadowElevation = 14.dp,
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 16.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            // Top bar: Title + Remove/Cancel/Save
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (isEnglish) "Customize notebook image" else "Tùy chỉnh ảnh vào vở",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = DaySpaceTheme.colors.textPrimary
-                    )
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Filled.Close, contentDescription = null)
-                    }
-                }
-
-                // Live interactive preview (supports drag, pinch-resize, two-finger rotate)
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(210.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color(0xFFFFFDF8))
-                        .border(1.dp, Color(0xFFE0DEF5), RoundedCornerShape(18.dp))
-                        .pointerInput(Unit) {
-                            detectTransformGestures { _, pan, zoom, rotation ->
-                                val w = size.width.toFloat().coerceAtLeast(1f)
-                                val h = size.height.toFloat().coerceAtLeast(1f)
-                                offsetXFraction = (offsetXFraction + pan.x / w).coerceIn(0.08f, 0.92f)
-                                offsetYFraction = (offsetYFraction + pan.y / h).coerceIn(0.08f, 0.92f)
-                                widthFraction = (widthFraction * zoom).coerceIn(0.2f, 0.9f)
-                                rotationDegrees = ((rotationDegrees + rotation + 180f).mod(360f)) - 180f
-                            }
-                        }
-                ) {
-                    val boxW = constraints.maxWidth.toFloat()
-                    val boxH = constraints.maxHeight.toFloat()
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val step = 22.dp.toPx()
-                        var y = step
-                        while (y < size.height) {
-                            drawLine(
-                                color = Color(0xFFE0DEF5),
-                                start = Offset(0f, y),
-                                end = Offset(size.width, y),
-                                strokeWidth = 0.8.dp.toPx()
-                            )
-                            y += step
-                        }
-                    }
-                    val imgShape = if (roundedCorners) RoundedCornerShape(14.dp) else RectangleShape
-                    val imgModifier = Modifier
-                        .width(maxWidth * widthFraction)
-                        .then(if (aspectRatio.ratio != null) Modifier.aspectRatio(aspectRatio.ratio!!) else Modifier)
-                        .graphicsLayer {
-                            rotationZ = rotationDegrees
-                        }
-                        .shadow(4.dp, imgShape)
-                        .clip(imgShape)
-                    Box(
-                        modifier = Modifier
-                            .offset {
-                                IntOffset(
-                                    x = ((offsetXFraction - widthFraction / 2f) * boxW).roundToInt(),
-                                    y = ((offsetYFraction - 0.25f) * boxH).roundToInt()
-                                )
-                            }
-                    ) {
-                        AsyncImage(
-                            model = File(initial.imagePath),
-                            contentDescription = null,
-                            contentScale = if (aspectRatio == NotebookImageAspect.FREE) ContentScale.Fit else ContentScale.Crop,
-                            modifier = imgModifier
-                        )
-                    }
-                }
                 Text(
-                    text = if (isEnglish) {
-                        "Tip: Drag, pinch, or rotate with 2 fingers on preview"
-                    } else {
-                        "Mẹo: Kéo, phóng to/thu nhỏ hoặc xoay bằng 2 ngón ngay trên khung xem trước"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = DaySpaceTheme.colors.textSecondary
-                )
-
-                // 1. Target entry selector ("Đặt cho mục nào")
-                Text(
-                    text = if (isEnglish) "Place for entry" else "Đặt cho mục nào",
+                    text = if (isEnglish) "Place on Page ${draft.pageNumber}" else "Đặt ảnh · Trang ${draft.pageNumber}",
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = DaySpaceTheme.colors.textPrimary
+                    fontWeight = FontWeight.Bold,
+                    color = accentIndigo
                 )
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = targetEntryId == null,
-                        onClick = { targetEntryId = null },
-                        label = {
-                            Text(if (isEnglish) "Page $pageNumber (Free)" else "Trang $pageNumber (Tự do)")
-                        }
-                    )
-                    entries.forEach { entry ->
-                        val label = entry.title.ifBlank { entry.body.lineSequence().firstOrNull().orEmpty() }.take(20)
-                        FilterChip(
-                            selected = targetEntryId == entry.id,
-                            onClick = {
-                                targetEntryId = entry.id
-                                val foundPage = pages.firstOrNull { p -> p.lines.any { it.entryId == entry.id } }
-                                if (foundPage != null) {
-                                    pageNumber = foundPage.pageNumber
-                                    val firstIdx = foundPage.lines.indexOfFirst { it.entryId == entry.id }.coerceAtLeast(0)
-                                    offsetYFraction = ((firstIdx + 2f) / NotebookPaginator.LINES_PER_PAGE).coerceIn(0.12f, 0.85f)
-                                }
-                            },
-                            label = { Text(label.ifBlank { "#${entry.id}" }, maxLines = 1) }
-                        )
-                    }
-                }
-
-                // 2. Rounded corners toggle ("Bo góc hoặc không")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (isEnglish) "Rounded corners" else "Bo góc ảnh",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = DaySpaceTheme.colors.textPrimary
-                    )
-                    Switch(
-                        checked = roundedCorners,
-                        onCheckedChange = { roundedCorners = it }
-                    )
-                }
-
-                // 3. Aspect ratio selector ("Chọn tỷ lệ")
-                Text(
-                    text = if (isEnglish) "Aspect ratio" else "Tỷ lệ khung ảnh",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = DaySpaceTheme.colors.textPrimary
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    NotebookImageAspect.entries.forEach { ratio ->
-                        FilterChip(
-                            selected = aspectRatio == ratio,
-                            onClick = { aspectRatio = ratio },
-                            label = { Text(if (isEnglish) ratio.labelEn else ratio.labelVi) }
-                        )
-                    }
-                }
-
-                // 4. Size slider ("Kích thước")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = if (isEnglish) "Size" else "Kích thước",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = DaySpaceTheme.colors.textPrimary
-                    )
-                    Text(
-                        text = "${(widthFraction * 100).roundToInt()}%",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Slider(
-                    value = widthFraction,
-                    onValueChange = { widthFraction = it },
-                    valueRange = 0.2f..0.9f
-                )
-
-                // 5. Free rotation angle ("Xoay mọi góc độ")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(Icons.Filled.RotateRight, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Text(
-                            text = if (isEnglish) "Rotation angle" else "Góc xoay tùy chỉnh",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = DaySpaceTheme.colors.textPrimary
-                        )
-                    }
-                    Text(
-                        text = "${rotationDegrees.roundToInt()}°",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                Slider(
-                    value = rotationDegrees,
-                    onValueChange = { rotationDegrees = it },
-                    valueRange = -180f..180f
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf(-45f, -15f, 0f, 15f, 45f, 90f).forEach { preset ->
-                        FilterChip(
-                            selected = rotationDegrees.roundToInt() == preset.roundToInt(),
-                            onClick = { rotationDegrees = preset },
-                            label = { Text("${preset.roundToInt()}°") }
-                        )
-                    }
-                }
-
-                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     if (isExisting && onDelete != null) {
@@ -914,34 +739,142 @@ private fun NotebookImageEditorDialog(
                             onClick = onDelete,
                             colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
                         ) {
-                            Text(if (isEnglish) "Remove" else "Xóa ảnh")
+                            Text(if (isEnglish) "Remove" else "Xóa", fontSize = 12.sp)
                         }
-                    } else {
-                        Spacer(modifier = Modifier.width(1.dp))
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = onDismiss) {
-                            Text(if (isEnglish) "Cancel" else "Hủy")
-                        }
-                        Button(
-                            onClick = {
-                                onSave(
-                                    initial.copy(
-                                        targetEntryId = targetEntryId,
-                                        pageNumber = pageNumber,
-                                        roundedCorners = roundedCorners,
-                                        aspectRatio = aspectRatio,
-                                        widthFraction = widthFraction,
-                                        rotationDegrees = rotationDegrees,
-                                        offsetXFraction = offsetXFraction,
-                                        offsetYFraction = offsetYFraction
-                                    )
+                    TextButton(onClick = onCancel) {
+                        Text(if (isEnglish) "Cancel" else "Hủy", fontSize = 12.sp)
+                    }
+                    Button(
+                        onClick = onSave,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Text(if (isEnglish) "Save" else "Lưu", fontSize = 12.sp)
+                    }
+                }
+            }
+
+            // Target entry quick-snap chips ("Đặt cho mục nào")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = draft.targetEntryId == null,
+                    onClick = { onUpdateDraft(draft.copy(targetEntryId = null)) },
+                    label = { Text(if (isEnglish) "Free" else "Tự do", fontSize = 11.sp) }
+                )
+                entries.forEach { entry ->
+                    val label = entry.title.ifBlank { entry.body.lineSequence().firstOrNull().orEmpty() }.take(18)
+                    FilterChip(
+                        selected = draft.targetEntryId == entry.id,
+                        onClick = {
+                            val foundPage = pages.firstOrNull { p -> p.lines.any { it.entryId == entry.id } }
+                            val nextPage = foundPage?.pageNumber ?: draft.pageNumber
+                            val firstIdx = foundPage?.lines?.indexOfFirst { it.entryId == entry.id }?.coerceAtLeast(0) ?: 0
+                            val nextY = if (foundPage != null) {
+                                ((firstIdx + 2f) / NotebookPaginator.LINES_PER_PAGE).coerceIn(0.12f, 0.85f)
+                            } else draft.offsetYFraction
+                            onUpdateDraft(
+                                draft.copy(
+                                    targetEntryId = entry.id,
+                                    pageNumber = nextPage,
+                                    offsetYFraction = nextY
                                 )
-                            }
-                        ) {
-                            Text(if (isEnglish) "Save" else "Lưu")
-                        }
+                            )
+                        },
+                        label = { Text(label.ifBlank { "#${entry.id}" }, maxLines = 1, fontSize = 11.sp) }
+                    )
+                }
+            }
+
+            // Rounded corners + Aspect ratio chips
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = draft.roundedCorners,
+                    onClick = { onUpdateDraft(draft.copy(roundedCorners = !draft.roundedCorners)) },
+                    label = {
+                        Text(
+                            if (draft.roundedCorners) (if (isEnglish) "Rounded" else "Bo góc")
+                            else (if (isEnglish) "Square" else "Vuông"),
+                            fontSize = 11.sp
+                        )
                     }
+                )
+                NotebookImageAspect.entries.forEach { ratio ->
+                    FilterChip(
+                        selected = draft.aspectRatio == ratio,
+                        onClick = { onUpdateDraft(draft.copy(aspectRatio = ratio)) },
+                        label = { Text(if (isEnglish) ratio.labelEn else ratio.labelVi, fontSize = 11.sp) }
+                    )
+                }
+            }
+
+            // Compact Size + Rotation sliders side-by-side
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (isEnglish) "Size" else "Kích thước",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DaySpaceTheme.colors.textSecondary
+                        )
+                        Text(
+                            text = "${(draft.widthFraction * 100).roundToInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accentIndigo,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Slider(
+                        value = draft.widthFraction,
+                        onValueChange = { onUpdateDraft(draft.copy(widthFraction = it)) },
+                        valueRange = 0.2f..0.9f
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isEnglish) "Rotate" else "Xoay góc",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DaySpaceTheme.colors.textSecondary
+                        )
+                        Text(
+                            text = "${draft.rotationDegrees.roundToInt()}°",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = accentIndigo,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.clickable {
+                                onUpdateDraft(draft.copy(rotationDegrees = 0f))
+                            }
+                        )
+                    }
+                    Slider(
+                        value = draft.rotationDegrees,
+                        onValueChange = { onUpdateDraft(draft.copy(rotationDegrees = it)) },
+                        valueRange = -180f..180f
+                    )
                 }
             }
         }
@@ -953,6 +886,7 @@ private fun NotebookImageEditorDialog(
 private fun RuledNotebookPageCard(
     page: NotebookPage,
     pageImages: List<NotebookImageAttachment>,
+    draftImage: NotebookImageAttachment? = null,
     paperBg: Color,
     ruleColor: Color,
     marginLineColor: Color,
@@ -963,7 +897,8 @@ private fun RuledNotebookPageCard(
     onTapEntry: (Long) -> Unit,
     onLongPressEntry: (Long) -> Unit,
     onTapImage: (NotebookImageAttachment) -> Unit,
-    onMoveImage: (NotebookImageAttachment, Float, Float) -> Unit
+    onMoveImage: (NotebookImageAttachment, Float, Float) -> Unit,
+    onUpdateDraftImage: (NotebookImageAttachment) -> Unit = {}
 ) {
     val lineHeightDp = 28.dp
     val scrollState = rememberScrollState()
@@ -1130,6 +1065,51 @@ private fun RuledNotebookPageCard(
                         model = File(img.imagePath),
                         contentDescription = null,
                         contentScale = if (img.aspectRatio == NotebookImageAspect.FREE) ContentScale.Fit else ContentScale.Crop,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            // Active live draft image being placed/resized/rotated directly on this real notebook page
+            if (draftImage != null) {
+                val draftShape = if (draftImage.roundedCorners) RoundedCornerShape(14.dp) else RectangleShape
+                val latestDraft by androidx.compose.runtime.rememberUpdatedState(draftImage)
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                x = ((draftImage.offsetXFraction - draftImage.widthFraction / 2f) * pageWidthPx).roundToInt(),
+                                y = ((draftImage.offsetYFraction - 0.15f) * pageHeightPx).roundToInt()
+                            )
+                        }
+                        .width(maxWidth * draftImage.widthFraction)
+                        .then(if (draftImage.aspectRatio.ratio != null) Modifier.aspectRatio(draftImage.aspectRatio.ratio) else Modifier)
+                        .graphicsLayer { rotationZ = draftImage.rotationDegrees }
+                        .shadow(8.dp, draftShape)
+                        .clip(draftShape)
+                        .border(2.dp, accentIndigo, draftShape)
+                        .pointerInput(draftImage.id) {
+                            detectTransformGestures { _, pan, zoom, rotation ->
+                                val cur = latestDraft
+                                val nextX = (cur.offsetXFraction + pan.x / pageWidthPx).coerceIn(0.08f, 0.92f)
+                                val nextY = (cur.offsetYFraction + pan.y / pageHeightPx).coerceIn(0.08f, 0.92f)
+                                val nextWidth = (cur.widthFraction * zoom).coerceIn(0.2f, 0.9f)
+                                val nextRot = ((cur.rotationDegrees + rotation + 180f).mod(360f)) - 180f
+                                onUpdateDraftImage(
+                                    cur.copy(
+                                        offsetXFraction = nextX,
+                                        offsetYFraction = nextY,
+                                        widthFraction = nextWidth,
+                                        rotationDegrees = nextRot
+                                    )
+                                )
+                            }
+                        }
+                ) {
+                    AsyncImage(
+                        model = File(draftImage.imagePath),
+                        contentDescription = null,
+                        contentScale = if (draftImage.aspectRatio == NotebookImageAspect.FREE) ContentScale.Fit else ContentScale.Crop,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }

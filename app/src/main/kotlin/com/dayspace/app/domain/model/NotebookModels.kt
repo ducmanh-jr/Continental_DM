@@ -86,7 +86,8 @@ object NotebookPaginator {
         isEnglish: Boolean,
         hasTrailingBlankPage: Boolean = false,
         maxLinesPerPage: Int = LINES_PER_PAGE,
-        maxCharsPerLine: Int = MAX_CHARS_PER_LINE
+        maxCharsPerLine: Int = MAX_CHARS_PER_LINE,
+        lineWrapper: ((text: String, isBold: Boolean) -> List<String>)? = null
     ): List<NotebookPage> {
         if (entries.isEmpty()) {
             return listOf(NotebookPage(pageNumber = 1, lines = emptyList()))
@@ -97,7 +98,7 @@ object NotebookPaginator {
         pages += currentPage
 
         entries.forEachIndexed { index, entry ->
-            val entryLines = buildEntryLines(entry, isEnglish, maxCharsPerLine)
+            val entryLines = buildEntryLines(entry, isEnglish, maxCharsPerLine, lineWrapper)
             if (entry.startsNewPage && currentPage.isNotEmpty()) {
                 currentPage = mutableListOf()
                 pages += currentPage
@@ -137,7 +138,8 @@ object NotebookPaginator {
     private fun buildEntryLines(
         entry: NotebookEntry,
         isEnglish: Boolean,
-        maxCharsPerLine: Int
+        maxCharsPerLine: Int,
+        lineWrapper: ((text: String, isBold: Boolean) -> List<String>)? = null
     ): List<NotebookRenderedLine> {
         val out = mutableListOf<NotebookRenderedLine>()
         out += NotebookRenderedLine(
@@ -147,7 +149,8 @@ object NotebookPaginator {
         )
         val cleanTitle = entry.title.trim()
         if (cleanTitle.isNotEmpty()) {
-            wrapText(cleanTitle, maxCharsPerLine).forEach { line ->
+            val wrappedTitle = lineWrapper?.invoke(cleanTitle, true) ?: wrapText(cleanTitle, maxCharsPerLine)
+            wrappedTitle.forEach { line ->
                 out += NotebookRenderedLine(
                     entryId = entry.id,
                     text = line,
@@ -164,7 +167,9 @@ object NotebookPaginator {
                     kind = NotebookLineKind.BODY
                 )
             } else {
-                wrapText(para.trim(), maxCharsPerLine).forEach { wrapped ->
+                val trimmed = para.trim()
+                val wrappedBody = lineWrapper?.invoke(trimmed, false) ?: wrapText(trimmed, maxCharsPerLine)
+                wrappedBody.forEach { wrapped ->
                     out += NotebookRenderedLine(
                         entryId = entry.id,
                         text = wrapped,
