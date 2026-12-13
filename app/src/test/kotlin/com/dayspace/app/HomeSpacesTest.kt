@@ -36,14 +36,14 @@ class HomeSpacesTest {
     }
 
     @Test
-    fun has30MotivationalQuotesAndRotatesDailySlots() {
-        assertEquals(30, MotivationalQuotes.quotes.size)
+    fun hasMotivationalQuotesAndRotatesDailySlots() {
+        assertTrue(MotivationalQuotes.quotes.size >= 60)
         val q0 = MotivationalQuotes.quoteForSlot(dayOfYear = 1, slotIndex = 0)
         val q1 = MotivationalQuotes.quoteForSlot(dayOfYear = 1, slotIndex = 1)
         val q2 = MotivationalQuotes.quoteForSlot(dayOfYear = 1, slotIndex = 2)
-        assertEquals(MotivationalQuotes.quotes[3], q0)
-        assertEquals(MotivationalQuotes.quotes[4], q1)
-        assertEquals(MotivationalQuotes.quotes[5], q2)
+        assertEquals(MotivationalQuotes.quotes[5], q0)
+        assertEquals(MotivationalQuotes.quotes[6], q1)
+        assertEquals(MotivationalQuotes.quotes[7], q2)
     }
 
     @Test

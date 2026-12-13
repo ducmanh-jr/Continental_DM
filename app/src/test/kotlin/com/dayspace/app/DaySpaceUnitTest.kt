@@ -51,12 +51,12 @@ import com.dayspace.app.presentation.screens.buildHomeFeedEntries
 import com.dayspace.app.presentation.screens.buildMonthCalendarCells
 import com.dayspace.app.presentation.screens.formatHomeRelativeTime
 import androidx.compose.ui.graphics.Color
-import com.dayspace.app.ui.components.DailyMissionType
+import com.dayspace.app.domain.model.MotivationalQuotes
+import com.dayspace.app.domain.model.QuoteCategory
 import com.dayspace.app.ui.components.FeedMediaLayoutStyle
 import com.dayspace.app.ui.components.HomeHeaderScrollState
 import com.dayspace.app.ui.components.RichTextBlock
 import com.dayspace.app.ui.components.URL_ANNOTATION_TAG
-import com.dayspace.app.ui.components.buildDailyNotificationMissions
 import com.dayspace.app.ui.components.buildLinkifiedAnnotatedString
 import com.dayspace.app.ui.components.computeStaggerDelayMillis
 import com.dayspace.app.ui.components.decodeFeedMediaPaths
@@ -315,63 +315,21 @@ class DaySpaceUnitTest {
     }
 
     @Test
-    fun dailyNotificationMissions_countsDownFrom3To0AsMissionsComplete() {
-        val zone = ZoneId.of("UTC")
-        val today = LocalDate.of(2026, 12, 1)
-        val todayKey = today.toString()
-        val todayStart = today.atStartOfDay(zone).toInstant().toEpochMilli()
-        val midDay = todayStart + 10_000L
+    fun motivationalQuotes_hasRichCategoriesAndHourlyPrompts() {
+        assertTrue(MotivationalQuotes.quotes.size >= 60)
+        assertEquals(4, QuoteCategory.entries.size)
+        QuoteCategory.entries.forEach { cat ->
+            assertTrue(MotivationalQuotes.quotes.any { it.category == cat })
+        }
 
-        // Initially 0/3 done -> count == 3
-        val step0 = buildDailyNotificationMissions(
-            goals = emptyList(),
-            journals = emptyList(),
-            tasks = listOf(TaskEntity(id = 1L, title = "Write spec", status = TaskStatus.TODO.name, updatedAt = todayStart - 10_000L)),
-            todayKey = todayKey,
-            todayStartMillis = todayStart,
-            isEnglish = false
-        )
-        assertEquals(3, step0.size)
-        assertEquals(3, step0.count { !it.isCompleted })
+        val morningPrompt = MotivationalQuotes.promptForHour(8, seed = 0)
+        assertTrue(morningPrompt.questionVi.isNotBlank())
+        val eveningPrompt = MotivationalQuotes.promptForHour(21, seed = 0)
+        assertTrue(eveningPrompt.questionVi.isNotBlank())
 
-        // Complete today's goal -> 2 left
-        val todayGoal = GoalEntity(id = 10L, title = "Ship update", startDate = midDay, updatedAt = midDay)
-        val step1 = buildDailyNotificationMissions(
-            goals = listOf(todayGoal),
-            journals = emptyList(),
-            tasks = listOf(TaskEntity(id = 1L, title = "Write spec", status = TaskStatus.TODO.name, updatedAt = todayStart - 10_000L)),
-            todayKey = todayKey,
-            todayStartMillis = todayStart,
-            isEnglish = false
-        )
-        assertEquals(2, step1.count { !it.isCompleted })
-        assertTrue(step1.first { it.type == DailyMissionType.GOAL_TODAY }.isCompleted)
-
-        // Complete a task today -> 1 left
-        val doneTaskToday = TaskEntity(id = 1L, title = "Write spec", status = TaskStatus.DONE.name, updatedAt = midDay)
-        val step2 = buildDailyNotificationMissions(
-            goals = listOf(todayGoal),
-            journals = emptyList(),
-            tasks = listOf(doneTaskToday),
-            todayKey = todayKey,
-            todayStartMillis = todayStart,
-            isEnglish = false
-        )
-        assertEquals(1, step2.count { !it.isCompleted })
-        assertTrue(step2.first { it.type == DailyMissionType.TASKS_TODAY }.isCompleted)
-
-        // Write today's journal -> 0 left (3/3 complete!)
-        val todayJournal = DailyJournalEntity(id = 20L, dateKey = todayKey, freeNotes = "Done!")
-        val step3 = buildDailyNotificationMissions(
-            goals = listOf(todayGoal),
-            journals = listOf(todayJournal),
-            tasks = listOf(doneTaskToday),
-            todayKey = todayKey,
-            todayStartMillis = todayStart,
-            isEnglish = false
-        )
-        assertEquals(0, step3.count { !it.isCompleted })
-        assertTrue(step3.all { it.isCompleted })
+        val slotQuote = MotivationalQuotes.quoteForSlot(dayOfYear = 15, slotIndex = 2)
+        assertTrue(slotQuote.text.isNotBlank())
+        assertTrue(slotQuote.author.isNotBlank())
     }
 
     @Test

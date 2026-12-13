@@ -22,7 +22,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ExpenseEntity::class,
         AppSettingsEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class DaySpaceDatabase : RoomDatabase() {
@@ -144,6 +144,16 @@ abstract class DaySpaceDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `inspirationEnabled` INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `inspirationIntervalMinutes` INTEGER NOT NULL DEFAULT 120")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `inspirationContentMode` TEXT NOT NULL DEFAULT 'BOTH'")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `inspirationSoundMode` TEXT NOT NULL DEFAULT 'SOUND_VIBRATE'")
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `inspirationQuietHoursEnabled` INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         fun getInstance(context: Context): DaySpaceDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -153,7 +163,8 @@ abstract class DaySpaceDatabase : RoomDatabase() {
                 )
                     .addMigrations(
                         MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4,
-                        MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8
+                        MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
+                        MIGRATION_7_8, MIGRATION_8_9
                     )
                     .build()
                     .also { INSTANCE = it }

@@ -150,13 +150,11 @@ import com.dayspace.app.presentation.screens.PlansScreen
 import com.dayspace.app.ui.components.AnimatedCounterText
 import com.dayspace.app.ui.components.CelebrationConfettiOverlay
 import com.dayspace.app.ui.components.LocalCelebrationOrigin
-import com.dayspace.app.ui.components.DailyMissionType
-import com.dayspace.app.ui.components.DailyNotificationSheet
+import com.dayspace.app.ui.components.DailyNotificationBriefingSheet
 import com.dayspace.app.ui.components.LocalReduceMotion
 import com.dayspace.app.ui.components.OneDriveBottomNav
 import com.dayspace.app.ui.components.OneDriveFloatingSearchAndFab
 import com.dayspace.app.ui.components.OneDriveTopBar
-import com.dayspace.app.ui.components.buildDailyNotificationMissions
 import com.dayspace.app.ui.components.rememberHomeHeaderScrollState
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import dev.chrisbanes.haze.HazeStyle
@@ -433,25 +431,7 @@ private fun DaySpaceUnlockedContent(
     val todayStartMillis = remember(todayKey) {
         todayDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
     }
-    val dailyMissions = remember(
-        state.goals,
-        state.journals,
-        state.tasks,
-        state.isEnglish,
-        todayKey,
-        todayStartMillis
-    ) {
-        buildDailyNotificationMissions(
-            goals = state.goals,
-            journals = state.journals,
-            tasks = state.tasks,
-            todayKey = todayKey,
-            todayStartMillis = todayStartMillis,
-            isEnglish = state.isEnglish
-        )
-    }
-    val pendingNotificationCount = dailyMissions.count { !it.isCompleted }
-    val allMissionsCompleted = dailyMissions.isNotEmpty() && pendingNotificationCount == 0
+    var hasUnreadInspiration by remember(todayKey) { mutableStateOf(true) }
     var showNotificationSheet by remember { mutableStateOf(false) }
     var showQuickCreateGoalDialog by remember { mutableStateOf(false) }
 
@@ -933,9 +913,12 @@ private fun DaySpaceUnlockedContent(
                             enableAvatarTripleTap = displayTab == MainTab.HOME && state.activeHomePage != 1,
                             onAvatarTripleTap = { viewModel.setActiveHomePage(1) },
                             onQuickSwitchTab = { navigateToTab(it) },
-                            onNotificationClick = { showNotificationSheet = true },
-                            pendingNotificationCount = pendingNotificationCount,
-                            allMissionsCompleted = allMissionsCompleted,
+                            onNotificationClick = {
+                                hasUnreadInspiration = false
+                                showNotificationSheet = true
+                            },
+                            pendingNotificationCount = if (hasUnreadInspiration) 1 else 0,
+                            allMissionsCompleted = false,
                             updateDownloadState = state.updateDownloadState,
                             includeStatusBarPadding = false,
                             containerColor = if (reduceMotion) headerBg else Color.Transparent,
@@ -1179,20 +1162,58 @@ private fun DaySpaceUnlockedContent(
     }
 
     if (allowDialogs && showNotificationSheet) {
-        DailyNotificationSheet(
-            missions = dailyMissions,
+        val home2Posts = remember(state.feedPosts) { state.feedPosts.filter { it.spaceId == 2 } }
+        val todayTasksDoneCount = remember(state.tasks, todayStartMillis) {
+            state.tasks.count { it.status == com.dayspace.app.domain.model.TaskStatus.DONE.name && it.updatedAt >= todayStartMillis }
+        }
+        val todayHabitsDoneCount = remember(state.habitRecords, todayKey) {
+            state.habitRecords.count { it.dateKey == todayKey && it.completed }
+        }
+        val todayJournalWritten = remember(state.journals, notebookData.journalEntries, todayKey, todayStartMillis) {
+            state.journals.any { it.dateKey == todayKey } ||
+                notebookData.journalEntries.any { it.timestampMillis >= todayStartMillis }
+        }
+        DailyNotificationBriefingSheet(
+            home2Posts = home2Posts,
+            todayTasksDoneCount = todayTasksDoneCount,
+            todayHabitsDoneCount = todayHabitsDoneCount,
+            todayJournalWritten = todayJournalWritten,
+            settings = state.settings,
             isEnglish = state.isEnglish,
-            onDismiss = { showNotificationSheet = false },
-            onMissionClick = { missionType ->
-                when (missionType) {
-                    DailyMissionType.GOAL_TODAY -> showQuickCreateGoalDialog = true
-                    DailyMissionType.JOURNAL_TODAY -> viewModel.openNewJournal(LocalDate.now().toString())
-                    DailyMissionType.TASKS_TODAY -> viewModel.openFolder(UtilityFolderType.TASKS)
-                }
-            },
             availableUpdate = state.availableUpdate,
             updateDownloadState = state.updateDownloadState,
-            onInstallUpdateClick = { viewModel.startUpdateDownloadOrInstall() }
+            onDismiss = { showNotificationSheet = false },
+            onOpenJournalNotebook = {
+                viewModel.openNotebook(NotebookKind.JOURNAL)
+                navigateToTab(MainTab.FILES)
+            },
+            onOpenHome2 = {
+                viewModel.setActiveHomePage(2)
+                navigateToTab(MainTab.HOME)
+            },
+            onSaveQuoteToNotebook = { q ->
+                viewModel.addNotebookEntry(NotebookKind.JOURNAL, q.author, "“${q.text}”")
+            },
+            onUpdateInspirationSettings = { enabled, interval, contentMode, soundMode, quietHours ->
+                viewModel.updateSettings {
+                    it.copy(
+                        inspirationEnabled = enabled,
+                        inspirationIntervalMinutes = interval,
+                        inspirationContentMode = contentMode,
+                        inspirationSoundMode = soundMode,
+                        inspirationQuietHoursEnabled = quietHours
+                    )
+                }
+            },
+            onSendTestNotification = {
+                com.dayspace.app.data.notification.DailyNotificationManager.sendTestQuoteNotification(
+                    context = context,
+                    soundMode = state.settings.inspirationSoundMode,
+                    contentMode = state.settings.inspirationContentMode
+                )
+            },
+            onDownloadUpdate = { viewModel.startUpdateDownloadOrInstall() },
+            onInstallUpdate = { viewModel.startUpdateDownloadOrInstall() }
         )
     }
 

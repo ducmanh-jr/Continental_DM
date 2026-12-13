@@ -345,8 +345,7 @@ fun OneDriveTopBar(
         Spacer(modifier = Modifier.weight(1f))
 
         NotificationBellButton(
-            pendingCount = pendingNotificationCount,
-            allCompleted = allMissionsCompleted,
+            hasUnreadInspiration = pendingNotificationCount > 0 || allMissionsCompleted,
             updateDownloadState = updateDownloadState,
             onClick = onNotificationClick
         )
@@ -355,63 +354,54 @@ fun OneDriveTopBar(
 
 @Composable
 private fun NotificationBellButton(
-    pendingCount: Int,
-    allCompleted: Boolean,
+    hasUnreadInspiration: Boolean,
     updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
     onClick: () -> Unit
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
+    val accentIndigo = Color(0xFF635BFF)
     val successColor = DaySpaceTheme.colors.success
-    val goldAccent = Color(0xFFF59E0B)
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
 
-    var prevCompleted by remember { mutableStateOf(allCompleted) }
-    val burstProgress = remember { Animatable(1f) }
-    val bellTilt = remember { Animatable(0f) }
+    val bellTiltZ = remember { Animatable(0f) }
+    val bellSpinY = remember { Animatable(0f) }
+    val bellScale = remember { Animatable(1f) }
+    val rippleBurst = remember { Animatable(1f) }
 
-    LaunchedEffect(allCompleted) {
-        if (allCompleted && !prevCompleted) {
-            burstProgress.snapTo(0f)
-            bellTilt.snapTo(0f)
-            launch {
-                bellTilt.animateTo(
-                    targetValue = 0f,
-                    animationSpec = keyframes {
-                        durationMillis = 560
-                        -14f at 90
-                        12f at 210
-                        -8f at 330
-                        4f at 450
-                    }
-                )
-            }
-            launch {
-                burstProgress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = 760, easing = FastOutSlowInEasing)
-                )
-            }
+    LaunchedEffect(hasUnreadInspiration) {
+        if (hasUnreadInspiration) {
+            bellTiltZ.animateTo(
+                targetValue = 0f,
+                animationSpec = keyframes {
+                    durationMillis = 620
+                    -14f at 100
+                    12f at 220
+                    -8f at 340
+                    4f at 480
+                }
+            )
         }
-        prevCompleted = allCompleted
     }
 
     val bellTint by animateColorAsState(
-        targetValue = if (allCompleted) primaryColor else DaySpaceTheme.colors.textPrimary,
+        targetValue = if (hasUnreadInspiration) accentIndigo else DaySpaceTheme.colors.textPrimary,
         animationSpec = tween(260),
         label = "bellTint"
     )
 
-    val ambientPulseState = if (allCompleted) {
+    val ambientPulse = if (hasUnreadInspiration) {
         val ambientTransition = rememberInfiniteTransition(label = "bellAmbient")
         ambientTransition.animateFloat(
-            initialValue = 0.90f,
-            targetValue = 1.12f,
+            initialValue = 0.88f,
+            targetValue = 1.18f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1800, easing = FastOutSlowInEasing),
+                animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "ambientPulse"
-        )
-    } else null
+        ).value
+    } else 1f
 
     Box(contentAlignment = Alignment.Center) {
         if (updateDownloadState is UpdateDownloadState.Downloading) {
@@ -440,49 +430,75 @@ private fun NotificationBellButton(
                     style = Stroke(width = 2.dp.toPx())
                 )
             }
-        } else if (allCompleted) {
-            Canvas(
-                modifier = Modifier.size(44.dp)
-            ) {
-                val pulse = ambientPulseState?.value ?: 1f
-                val radiusBase = size.minDimension * 0.36f
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            primaryColor.copy(alpha = 0.16f),
-                            successColor.copy(alpha = 0.10f),
-                            Color.Transparent
-                        )
-                    ),
-                    radius = radiusBase * 1.35f * pulse
-                )
-                val p = burstProgress.value
-                if (p < 0.99f) {
-                    val burstR = radiusBase * (0.75f + p * 1.15f)
-                    val burstAlpha = (1f - p).coerceIn(0f, 1f) * 0.55f
+        } else if (hasUnreadInspiration || rippleBurst.value < 0.99f) {
+            Canvas(modifier = Modifier.size(44.dp)) {
+                val radiusBase = size.minDimension * 0.34f
+                if (hasUnreadInspiration) {
                     drawCircle(
-                        brush = Brush.sweepGradient(
-                            listOf(primaryColor, successColor, goldAccent, primaryColor)
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                accentIndigo.copy(alpha = 0.18f),
+                                primaryColor.copy(alpha = 0.08f),
+                                Color.Transparent
+                            )
                         ),
-                        radius = burstR,
-                        alpha = burstAlpha,
-                        style = Stroke(width = 2.dp.toPx() * (1f - p * 0.5f))
+                        radius = radiusBase * 1.35f * ambientPulse
+                    )
+                }
+                val p = rippleBurst.value
+                if (p < 0.99f) {
+                    drawCircle(
+                        color = accentIndigo.copy(alpha = (1f - p) * 0.45f),
+                        radius = radiusBase * (0.8f + p * 0.95f),
+                        style = Stroke(width = 1.8.dp.toPx())
                     )
                 }
             }
         }
 
         IconButton(
-            onClick = onClick,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                scope.launch {
+                    rippleBurst.snapTo(0f)
+                    bellSpinY.snapTo(0f)
+                    bellScale.snapTo(0.88f)
+                    launch {
+                        rippleBurst.animateTo(1f, tween(520, easing = FastOutSlowInEasing))
+                    }
+                    launch {
+                        bellScale.animateTo(1f, DaySpaceMotionSpecs.BouncySpring)
+                    }
+                    launch {
+                        bellSpinY.animateTo(360f, tween(520, easing = FastOutSlowInEasing))
+                    }
+                    launch {
+                        bellTiltZ.animateTo(
+                            targetValue = 0f,
+                            animationSpec = keyframes {
+                                durationMillis = 520
+                                -16f at 90
+                                14f at 210
+                                -8f at 340
+                            }
+                        )
+                    }
+                }
+                onClick()
+            },
             modifier = Modifier.size(38.dp)
         ) {
             Icon(
-                imageVector = if (allCompleted) Icons.Filled.Notifications else Icons.Outlined.Notifications,
+                imageVector = if (hasUnreadInspiration) Icons.Filled.Notifications else Icons.Outlined.Notifications,
                 contentDescription = "Notifications",
                 tint = bellTint,
                 modifier = Modifier.graphicsLayer {
-                    rotationZ = bellTilt.value
-                    transformOrigin = TransformOrigin(0.5f, 0.18f)
+                    rotationZ = bellTiltZ.value
+                    rotationY = bellSpinY.value
+                    scaleX = bellScale.value
+                    scaleY = bellScale.value
+                    cameraDistance = 8f * density
+                    transformOrigin = TransformOrigin(0.5f, 0.2f)
                 }
             )
         }
@@ -530,48 +546,15 @@ private fun NotificationBellButton(
                     modifier = Modifier.size(10.dp)
                 )
             }
-        } else if (pendingCount > 0) {
+        } else if (hasUnreadInspiration) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 5.dp, end = 5.dp)
-                    .defaultMinSize(minWidth = 17.dp, minHeight = 17.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.background)
-                    .padding(1.5.dp)
-                    .clip(CircleShape)
-                    .background(primaryColor)
-                    .padding(horizontal = 4.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                AnimatedContent(
-                    targetState = pendingCount,
-                    transitionSpec = {
-                        (slideInVertically(tween(200)) { -it / 2 } + fadeIn(tween(160)) + scaleIn(tween(200), initialScale = 0.78f)) togetherWith
-                            (slideOutVertically(tween(160)) { it / 2 } + fadeOut(tween(140)) + scaleOut(tween(160), targetScale = 0.78f))
-                    },
-                    label = "notificationCountBadge"
-                ) { count ->
-                    Text(
-                        text = count.coerceAtMost(99).toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        fontSize = 10.sp,
-                        lineHeight = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White
-                    )
-                }
-            }
-        } else if (allCompleted) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 6.dp, end = 6.dp)
-                    .size(16.dp)
+                    .padding(top = 7.dp, end = 7.dp)
+                    .size(10.dp)
                     .graphicsLayer {
-                        val pulse = ambientPulseState?.value ?: 1f
-                        scaleX = pulse
-                        scaleY = pulse
+                        scaleX = ambientPulse
+                        scaleY = ambientPulse
                     }
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.background)
@@ -579,16 +562,10 @@ private fun NotificationBellButton(
                     .clip(CircleShape)
                     .background(
                         Brush.linearGradient(
-                            colors = listOf(primaryColor, successColor)
+                            colors = listOf(accentIndigo, primaryColor)
                         )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                FourPointSparkleGlyph(
-                    color = Color.White,
-                    modifier = Modifier.size(8.dp)
-                )
-            }
+                    )
+            )
         }
     }
 }

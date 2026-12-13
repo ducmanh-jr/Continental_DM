@@ -221,5 +221,10 @@ data class AppSettingsEntity(
     val morningReminderHour: Int = 7,
     val morningReminderMinute: Int = 30,
     val pinCode: String = "",
-    val homeWidgetsOrder: String = "JOURNAL,RECENT,TASKS,PHOTOS"
+    val homeWidgetsOrder: String = "JOURNAL,RECENT,TASKS,PHOTOS",
+    val inspirationEnabled: Boolean = true,
+    val inspirationIntervalMinutes: Int = 120, // 0 = 3 fixed daily slots; 15,30,45,60,120,180,240,360
+    val inspirationContentMode: String = "BOTH", // QUOTES, REFLECTION, BOTH
+    val inspirationSoundMode: String = "SOUND_VIBRATE", // SOUND_VIBRATE, VIBRATE_ONLY, SILENT
+    val inspirationQuietHoursEnabled: Boolean = true
 )

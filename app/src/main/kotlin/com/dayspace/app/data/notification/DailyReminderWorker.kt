@@ -36,12 +36,16 @@ class DailyReminderWorker(
     companion object {
         const val CHANNEL_ID = "dayspace_daily_reminder"
         const val QUOTE_CHANNEL_ID = "dayspace_quote_inspiration"
+        const val CHANNEL_INSP_SOUND = "dayspace_inspiration_sound"
+        const val CHANNEL_INSP_VIBRATE = "dayspace_inspiration_vibrate"
+        const val CHANNEL_INSP_SILENT = "dayspace_inspiration_silent"
         const val KEY_REMINDER_TYPE = "reminder_type"
         const val TYPE_EVENING = "evening"
         const val TYPE_MORNING = "morning"
         const val TYPE_QUOTE_1 = "quote_1"
         const val TYPE_QUOTE_2 = "quote_2"
         const val TYPE_QUOTE_3 = "quote_3"
+        const val TYPE_INSPIRATION_INTERVAL = "inspiration_interval"
         const val EXTRA_OPEN_JOURNAL_DATE = "extra_open_journal_date"
         const val EXTRA_OPEN_HOME_PAGE = "extra_open_home_page"
         const val NOTIF_ID_EVENING = 2030
@@ -56,29 +60,58 @@ class DailyReminderWorker(
             runCatching { repo.completeExpiredDailyItems() }
             val settings = repo.getSettingsOnce()
 
-            if (type == TYPE_QUOTE_1 || type == TYPE_QUOTE_2 || type == TYPE_QUOTE_3) {
-                val slot = when (type) {
-                    TYPE_QUOTE_1 -> 0
-                    TYPE_QUOTE_2 -> 1
-                    else -> 2
+            if (type == TYPE_INSPIRATION_INTERVAL || type == TYPE_QUOTE_1 || type == TYPE_QUOTE_2 || type == TYPE_QUOTE_3) {
+                if (!settings.inspirationEnabled) return
+                val nowTime = java.time.LocalTime.now()
+                if (settings.inspirationQuietHoursEnabled && (nowTime >= java.time.LocalTime.of(22, 30) || nowTime < java.time.LocalTime.of(7, 0))) {
+                    DailyNotificationManager.scheduleAll(context, settings)
+                    return
                 }
-                val quote = MotivationalQuotes.quoteForSlot(LocalDate.now().dayOfYear, slot)
-                val notifId = when (slot) {
-                    0 -> NOTIF_ID_QUOTE_1
-                    1 -> NOTIF_ID_QUOTE_2
-                    else -> NOTIF_ID_QUOTE_3
+                val seed = (System.currentTimeMillis() / 60_000L).toInt()
+                val showReflection = when (settings.inspirationContentMode) {
+                    "REFLECTION" -> true
+                    "QUOTES" -> false
+                    else -> seed % 2 == 1
                 }
-                val slotBadge = when (slot) {
-                    0 -> "Sáng · Khởi đầu"
-                    1 -> "Chiều · Giữ nhịp"
-                    else -> "Tối · Chiêm nghiệm"
+                if (showReflection) {
+                    val prompt = MotivationalQuotes.promptForHour(nowTime.hour, seed)
+                    showReflectionNotification(
+                        context = context,
+                        question = prompt.questionVi,
+                        hint = prompt.hintVi,
+                        soundMode = settings.inspirationSoundMode,
+                        notifId = NOTIF_ID_QUOTE_2
+                    )
+                } else {
+                    val home2Posts = runCatching {
+                        com.dayspace.app.data.database.DaySpaceDatabase.getInstance(context)
+                            .feedPostDao()
+                            .getAllOnce()
+                            .filter { it.spaceId == 2 && it.content.isNotBlank() }
+                    }.getOrDefault(emptyList())
+                    val quote = if (home2Posts.isNotEmpty() && seed % 3 == 0) {
+                        val picked = home2Posts[seed.mod(home2Posts.size)]
+                        val parts = picked.content.split("—")
+                        MotivationalQuote(
+                            text = parts.first().trim().trim('“', '”', '"'),
+                            author = parts.getOrNull(1)?.trim().orEmpty().ifBlank { "Trang hai" }
+                        )
+                    } else {
+                        MotivationalQuotes.quoteForSlot(LocalDate.now().dayOfYear, seed)
+                    }
+                    val slotBadge = when (nowTime.hour) {
+                        in 5..11 -> "✨ Sáng · Cảm hứng"
+                        in 12..17 -> "✨ Chiều · Động lực"
+                        else -> "✨ Tối · Chiêm nghiệm"
+                    }
+                    showQuoteNotification(
+                        context = context,
+                        quote = quote,
+                        slotBadge = slotBadge,
+                        soundMode = settings.inspirationSoundMode,
+                        notifId = NOTIF_ID_QUOTE_1
+                    )
                 }
-                showQuoteNotification(
-                    context = context,
-                    quote = quote,
-                    slotBadge = slotBadge,
-                    notifId = notifId
-                )
                 DailyNotificationManager.scheduleAll(context, settings)
                 return
             }
@@ -165,10 +198,17 @@ class DailyReminderWorker(
             return true
         }
 
+        private fun channelForSoundMode(soundMode: String): String = when (soundMode) {
+            "VIBRATE_ONLY" -> CHANNEL_INSP_VIBRATE
+            "SILENT" -> CHANNEL_INSP_SILENT
+            else -> CHANNEL_INSP_SOUND
+        }
+
         fun showQuoteNotification(
             context: Context,
             quote: MotivationalQuote,
             slotBadge: String,
+            soundMode: String = "SOUND_VIBRATE",
             notifId: Int
         ): Boolean {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -181,14 +221,24 @@ class DailyReminderWorker(
 
             ensureChannel(context)
 
-            val intent = Intent(context, MainActivity::class.java).apply {
+            val home2Intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
                 putExtra(EXTRA_OPEN_HOME_PAGE, 2)
             }
-            val pendingIntent = PendingIntent.getActivity(
+            val home2Pending = PendingIntent.getActivity(
                 context,
                 notifId,
-                intent,
+                home2Intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val journalIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_OPEN_JOURNAL_DATE, LocalDate.now().toString())
+            }
+            val journalPending = PendingIntent.getActivity(
+                context,
+                notifId + 1,
+                journalIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
 
@@ -196,32 +246,94 @@ class DailyReminderWorker(
                 BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher_round)
             }.getOrNull()
 
-            val title = "${quote.author} · Cảm hứng"
+            val title = "${quote.author} · ${quote.category.labelVi}"
             val quoteBody = "“${quote.text}”"
 
-            val builder = NotificationCompat.Builder(context, QUOTE_CHANNEL_ID)
+            val builder = NotificationCompat.Builder(context, channelForSoundMode(soundMode))
                 .setSmallIcon(R.drawable.ic_notif_quote)
-                .setColor(0xFF0F6CBD.toInt())
+                .setColor(0xFF635BFF.toInt())
                 .setSubText(slotBadge)
                 .setContentTitle(title)
                 .setContentText(quoteBody)
                 .setStyle(
                     NotificationCompat.BigTextStyle()
                         .setBigContentTitle(title)
-                        .setSummaryText("Trang chủ 2 · Cảm hứng mỗi ngày")
+                        .setSummaryText("Trang hai · Cảm hứng & Động lực")
                         .bigText(quoteBody)
                 )
                 .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-                .setDefaults(NotificationCompat.DEFAULT_ALL)
-                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setPriority(if (soundMode == "SILENT") NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
-                .setContentIntent(pendingIntent)
-                .addAction(R.drawable.ic_notif_quote, "Mở Trang chủ 2", pendingIntent)
+                .setContentIntent(home2Pending)
+                .addAction(R.drawable.ic_notif_quote, "Mở Trang hai", home2Pending)
+                .addAction(R.drawable.ic_notif_brand, "Viết Nhật ký", journalPending)
 
             if (largeIcon != null) {
                 builder.setLargeIcon(largeIcon)
             }
+
+            NotificationManagerCompat.from(context).notify(notifId, builder.build())
+            return true
+        }
+
+        fun showReflectionNotification(
+            context: Context,
+            question: String,
+            hint: String,
+            soundMode: String = "SOUND_VIBRATE",
+            notifId: Int
+        ): Boolean {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) return false
+            }
+
+            ensureChannel(context)
+
+            val journalIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_OPEN_JOURNAL_DATE, LocalDate.now().toString())
+            }
+            val journalPending = PendingIntent.getActivity(
+                context,
+                notifId,
+                journalIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val home2Intent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_OPEN_HOME_PAGE, 2)
+            }
+            val home2Pending = PendingIntent.getActivity(
+                context,
+                notifId + 1,
+                home2Intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val builder = NotificationCompat.Builder(context, channelForSoundMode(soundMode))
+                .setSmallIcon(R.drawable.ic_notif_brand)
+                .setColor(0xFF635BFF.toInt())
+                .setSubText("💭 Hôm nay bạn đã làm gì?")
+                .setContentTitle(question)
+                .setContentText(hint)
+                .setStyle(
+                    NotificationCompat.BigTextStyle()
+                        .setBigContentTitle(question)
+                        .setSummaryText("Gợi ý viết Nhật ký hôm nay")
+                        .bigText("$question\n\n$hint")
+                )
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setPriority(if (soundMode == "SILENT") NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(journalPending)
+                .addAction(R.drawable.ic_notif_brand, "Viết Nhật ký", journalPending)
+                .addAction(R.drawable.ic_notif_quote, "Mở Trang hai", home2Pending)
 
             NotificationManagerCompat.from(context).notify(notifId, builder.build())
             return true
@@ -249,8 +361,42 @@ class DailyReminderWorker(
                 enableLights(true)
                 lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
+            val inspSound = NotificationChannel(
+                CHANNEL_INSP_SOUND,
+                "Cảm hứng & Gợi ý (Có tiếng)",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Câu nói hay từ Trang hai & gợi ý hôm nay (âm thanh + rung)"
+                enableVibration(true)
+                enableLights(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+            val inspVibrate = NotificationChannel(
+                CHANNEL_INSP_VIBRATE,
+                "Cảm hứng & Gợi ý (Chỉ rung)",
+                NotificationManager.IMPORTANCE_HIGH
+            ).apply {
+                description = "Câu nói hay từ Trang hai & gợi ý hôm nay (chỉ rung)"
+                setSound(null, null)
+                enableVibration(true)
+                enableLights(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+            val inspSilent = NotificationChannel(
+                CHANNEL_INSP_SILENT,
+                "Cảm hứng & Gợi ý (Im lặng)",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Câu nói hay từ Trang hai & gợi ý hôm nay (im lặng)"
+                setSound(null, null)
+                enableVibration(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
             manager.createNotificationChannel(channel)
             manager.createNotificationChannel(quoteChannel)
+            manager.createNotificationChannel(inspSound)
+            manager.createNotificationChannel(inspVibrate)
+            manager.createNotificationChannel(inspSilent)
         }
     }
 }

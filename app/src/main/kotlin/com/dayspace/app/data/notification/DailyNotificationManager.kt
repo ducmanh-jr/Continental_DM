@@ -18,6 +18,7 @@ object DailyNotificationManager {
     private const val REQ_QUOTE_1 = 30830
     private const val REQ_QUOTE_2 = 31400
     private const val REQ_QUOTE_3 = 32030
+    private const val REQ_INSPIRATION_INTERVAL = 34001
 
     fun scheduleAll(context: Context, settings: AppSettingsEntity) {
         runCatching {
@@ -50,19 +51,50 @@ object DailyNotificationManager {
                 cancelAlarm(context, alarmManager, REQ_MORNING, DailyReminderWorker.TYPE_MORNING)
             }
 
-            // 3 daily motivational quote notifications (08:30, 14:00, 20:30) from Home 2
-            listOf(
-                Triple(REQ_QUOTE_1, DailyReminderWorker.TYPE_QUOTE_1, 8 to 30),
-                Triple(REQ_QUOTE_2, DailyReminderWorker.TYPE_QUOTE_2, 14 to 0),
-                Triple(REQ_QUOTE_3, DailyReminderWorker.TYPE_QUOTE_3, 20 to 30)
-            ).forEach { (reqCode, type, hm) ->
+            if (settings.inspirationEnabled && settings.inspirationIntervalMinutes > 0) {
+                listOf(
+                    REQ_QUOTE_1 to DailyReminderWorker.TYPE_QUOTE_1,
+                    REQ_QUOTE_2 to DailyReminderWorker.TYPE_QUOTE_2,
+                    REQ_QUOTE_3 to DailyReminderWorker.TYPE_QUOTE_3
+                ).forEach { (reqCode, type) ->
+                    cancelAlarm(context, alarmManager, reqCode, type)
+                }
+                val nextTrigger = computeNextIntervalMillis(
+                    intervalMinutes = settings.inspirationIntervalMinutes,
+                    quietHoursEnabled = settings.inspirationQuietHoursEnabled
+                )
                 scheduleExactOrIdle(
                     context = context,
                     alarmManager = alarmManager,
-                    requestCode = reqCode,
-                    type = type,
-                    triggerAtMillis = computeTriggerAtMillis(hm.first, hm.second)
+                    requestCode = REQ_INSPIRATION_INTERVAL,
+                    type = DailyReminderWorker.TYPE_INSPIRATION_INTERVAL,
+                    triggerAtMillis = nextTrigger
                 )
+            } else if (settings.inspirationEnabled) {
+                cancelAlarm(context, alarmManager, REQ_INSPIRATION_INTERVAL, DailyReminderWorker.TYPE_INSPIRATION_INTERVAL)
+                // 3 daily motivational quote / reflection notifications (08:30, 14:00, 20:30)
+                listOf(
+                    Triple(REQ_QUOTE_1, DailyReminderWorker.TYPE_QUOTE_1, 8 to 30),
+                    Triple(REQ_QUOTE_2, DailyReminderWorker.TYPE_QUOTE_2, 14 to 0),
+                    Triple(REQ_QUOTE_3, DailyReminderWorker.TYPE_QUOTE_3, 20 to 30)
+                ).forEach { (reqCode, type, hm) ->
+                    scheduleExactOrIdle(
+                        context = context,
+                        alarmManager = alarmManager,
+                        requestCode = reqCode,
+                        type = type,
+                        triggerAtMillis = computeTriggerAtMillis(hm.first, hm.second)
+                    )
+                }
+            } else {
+                cancelAlarm(context, alarmManager, REQ_INSPIRATION_INTERVAL, DailyReminderWorker.TYPE_INSPIRATION_INTERVAL)
+                listOf(
+                    REQ_QUOTE_1 to DailyReminderWorker.TYPE_QUOTE_1,
+                    REQ_QUOTE_2 to DailyReminderWorker.TYPE_QUOTE_2,
+                    REQ_QUOTE_3 to DailyReminderWorker.TYPE_QUOTE_3
+                ).forEach { (reqCode, type) ->
+                    cancelAlarm(context, alarmManager, reqCode, type)
+                }
             }
         }
     }
@@ -77,17 +109,52 @@ object DailyNotificationManager {
         )
     }
 
-    fun sendTestQuoteNotification(context: Context): Boolean {
-        val quote = com.dayspace.app.domain.model.MotivationalQuotes.quoteForSlot(
-            dayOfYear = LocalDate.now().dayOfYear,
-            slotIndex = (System.currentTimeMillis() / 1000L).toInt().mod(3)
-        )
-        return DailyReminderWorker.showQuoteNotification(
-            context = context,
-            quote = quote,
-            slotBadge = "Xem trước · Cảm hứng",
-            notifId = DailyReminderWorker.NOTIF_ID_QUOTE_1
-        )
+    fun sendTestQuoteNotification(
+        context: Context,
+        soundMode: String = "SOUND_VIBRATE",
+        contentMode: String = "BOTH"
+    ): Boolean {
+        val nowHour = java.time.LocalTime.now().hour
+        val seed = (System.currentTimeMillis() / 1000L).toInt()
+        return if (contentMode == "REFLECTION" || (contentMode == "BOTH" && seed % 2 == 1)) {
+            val prompt = com.dayspace.app.domain.model.MotivationalQuotes.promptForHour(nowHour, seed)
+            DailyReminderWorker.showReflectionNotification(
+                context = context,
+                question = prompt.questionVi,
+                hint = prompt.hintVi,
+                soundMode = soundMode,
+                notifId = DailyReminderWorker.NOTIF_ID_QUOTE_1
+            )
+        } else {
+            val quote = com.dayspace.app.domain.model.MotivationalQuotes.quoteForSlot(
+                dayOfYear = LocalDate.now().dayOfYear,
+                slotIndex = seed.mod(com.dayspace.app.domain.model.MotivationalQuotes.quotes.size)
+            )
+            DailyReminderWorker.showQuoteNotification(
+                context = context,
+                quote = quote,
+                slotBadge = "✨ Cảm hứng · Trang hai",
+                soundMode = soundMode,
+                notifId = DailyReminderWorker.NOTIF_ID_QUOTE_1
+            )
+        }
+    }
+
+    private fun computeNextIntervalMillis(intervalMinutes: Int, quietHoursEnabled: Boolean): Long {
+        val zone = ZoneId.systemDefault()
+        val candidate = LocalDateTime.now(zone).plusMinutes(intervalMinutes.coerceAtLeast(15).toLong())
+        if (!quietHoursEnabled) {
+            return candidate.atZone(zone).toInstant().toEpochMilli()
+        }
+        val t = candidate.toLocalTime()
+        val quietStart = LocalTime.of(22, 30)
+        val quietEnd = LocalTime.of(7, 0)
+        val adjusted = when {
+            t >= quietStart -> candidate.toLocalDate().plusDays(1).atTime(quietEnd)
+            t < quietEnd -> candidate.toLocalDate().atTime(quietEnd)
+            else -> candidate
+        }
+        return adjusted.atZone(zone).toInstant().toEpochMilli()
     }
 
     fun showFocusCompleteNotification(context: Context, taskTitle: String, minutes: Int): Boolean {
