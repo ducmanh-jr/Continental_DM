@@ -339,6 +339,15 @@ private fun DaySpaceUnlockedContent(
     val isUpdateDialogOpen by viewModel.isUpdateDialogOpen.collectAsStateWithLifecycle()
     val activeNotebook by viewModel.activeNotebook.collectAsStateWithLifecycle()
     val notebookData by viewModel.notebookData.collectAsStateWithLifecycle()
+    var pendingJournalPinPrompt by remember { mutableStateOf(false) }
+
+    val openJournalWithPinCheck: () -> Unit = {
+        if (state.settings.journalPinCode.length == 4) {
+            pendingJournalPinPrompt = true
+        } else {
+            viewModel.openNotebook(NotebookKind.JOURNAL)
+        }
+    }
 
     // Request POST_NOTIFICATIONS on Android 13+ only once unlocked
     val notifPermissionLauncher = rememberLauncherForActivityResult(
@@ -766,6 +775,7 @@ private fun DaySpaceUnlockedContent(
                                     onClearAllData = { viewModel.clearAllPersonalData() },
                                     onCheckUpdate = { viewModel.checkForAppUpdate(manual = true) },
                                     onUpdatePinCode = { viewModel.updatePinCode(it) },
+                                    onUpdateJournalPinCode = { viewModel.updateJournalPinCode(it) },
                                     onExportMarkdownVault = { uri -> viewModel.exportMarkdownVaultToZip(uri) },
                                     onToggleReduceMotion = { enabled -> viewModel.setReduceMotion(enabled) }
                                 )
@@ -845,7 +855,7 @@ private fun DaySpaceUnlockedContent(
                             },
                             onFabSwipeLeft = when {
                                 displayTab == MainTab.HOME -> { { isHomeGesturePadOpen = true } }
-                                displayTab == MainTab.FILES -> { { viewModel.openNotebook(NotebookKind.JOURNAL) } }
+                                displayTab == MainTab.FILES -> { { openJournalWithPinCheck() } }
                                 displayTab == MainTab.PLANS && plansSubSection == 1 -> { { showGoalScopeQuickStrip = !showGoalScopeQuickStrip } }
                                 else -> null
                             },
@@ -1169,30 +1179,25 @@ private fun DaySpaceUnlockedContent(
         val todayHabitsDoneCount = remember(state.habitRecords, todayKey) {
             state.habitRecords.count { it.dateKey == todayKey && it.completed }
         }
-        val todayJournalWritten = remember(state.journals, notebookData.journalEntries, todayKey, todayStartMillis) {
-            state.journals.any { it.dateKey == todayKey } ||
-                notebookData.journalEntries.any { it.timestampMillis >= todayStartMillis }
-        }
         DailyNotificationBriefingSheet(
             home2Posts = home2Posts,
             todayTasksDoneCount = todayTasksDoneCount,
             todayHabitsDoneCount = todayHabitsDoneCount,
-            todayJournalWritten = todayJournalWritten,
             settings = state.settings,
             isEnglish = state.isEnglish,
             availableUpdate = state.availableUpdate,
             updateDownloadState = state.updateDownloadState,
             onDismiss = { showNotificationSheet = false },
-            onOpenJournalNotebook = {
-                viewModel.openNotebook(NotebookKind.JOURNAL)
+            onOpenNotesNotebook = {
+                viewModel.openNotebook(NotebookKind.NOTE)
                 navigateToTab(MainTab.FILES)
             },
             onOpenHome2 = {
                 viewModel.setActiveHomePage(2)
                 navigateToTab(MainTab.HOME)
             },
-            onSaveQuoteToNotebook = { q ->
-                viewModel.addNotebookEntry(NotebookKind.JOURNAL, q.author, "“${q.text}”")
+            onSaveQuoteToNotes = { q ->
+                viewModel.addNotebookEntry(NotebookKind.NOTE, q.author, "“${q.text}”")
             },
             onUpdateInspirationSettings = { enabled, interval, contentMode, soundMode, quietHours ->
                 viewModel.updateSettings {
@@ -1214,6 +1219,24 @@ private fun DaySpaceUnlockedContent(
             },
             onDownloadUpdate = { viewModel.startUpdateDownloadOrInstall() },
             onInstallUpdate = { viewModel.startUpdateDownloadOrInstall() }
+        )
+    }
+
+    if (pendingJournalPinPrompt && state.settings.journalPinCode.length == 4) {
+        OneDrivePinLockScreen(
+            expectedPin = state.settings.journalPinCode,
+            isEnglish = state.isEnglish,
+            pinLength = 4,
+            subtitleOverride = if (state.isEnglish) {
+                "Enter 4-digit PIN to open your Journal"
+            } else {
+                "Nhập mã PIN 4 số để mở Quyển vở Nhật ký"
+            },
+            onUnlocked = {
+                pendingJournalPinPrompt = false
+                viewModel.openNotebook(NotebookKind.JOURNAL)
+            },
+            onDismiss = { pendingJournalPinPrompt = false }
         )
     }
 

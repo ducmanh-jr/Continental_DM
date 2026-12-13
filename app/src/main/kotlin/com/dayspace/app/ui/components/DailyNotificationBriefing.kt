@@ -105,15 +105,14 @@ fun DailyNotificationBriefingSheet(
     home2Posts: List<FeedPostEntity>,
     todayTasksDoneCount: Int,
     todayHabitsDoneCount: Int,
-    todayJournalWritten: Boolean,
     settings: AppSettingsEntity,
     isEnglish: Boolean,
     availableUpdate: AppUpdateInfo? = null,
     updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
     onDismiss: () -> Unit,
-    onOpenJournalNotebook: () -> Unit,
+    onOpenNotesNotebook: () -> Unit,
     onOpenHome2: () -> Unit,
-    onSaveQuoteToNotebook: (MotivationalQuote) -> Unit,
+    onSaveQuoteToNotes: (MotivationalQuote) -> Unit,
     onUpdateInspirationSettings: (
         enabled: Boolean,
         intervalMinutes: Int,
@@ -484,15 +483,15 @@ fun DailyNotificationBriefingSheet(
                         }
                         Button(
                             onClick = {
-                                onSaveQuoteToNotebook(currentQuote)
-                                savedBannerText = if (isEnglish) "Saved to Journal!" else "Đã lưu vào Nhật ký!"
+                                onSaveQuoteToNotes(currentQuote)
+                                savedBannerText = if (isEnglish) "Saved to Notes!" else "Đã lưu vào Ghi chú!"
                             },
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier.weight(1.2f)
                         ) {
                             Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(15.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(if (isEnglish) "Save to Journal" else "Lưu vào vở", fontSize = 12.sp)
+                            Text(if (isEnglish) "Save to Notes" else "Lưu vào Ghi chú", fontSize = 12.sp)
                         }
                     }
 
@@ -563,15 +562,6 @@ fun DailyNotificationBriefingSheet(
                             accent = DaySpaceTheme.colors.success,
                             modifier = Modifier.weight(1f)
                         )
-                        ActivityStatChip(
-                            label = if (todayJournalWritten) {
-                                if (isEnglish) "Journaled" else "Đã ghi vở"
-                            } else {
-                                if (isEnglish) "No entry yet" else "Chưa ghi vở"
-                            },
-                            accent = DaySpaceTheme.colors.folderAmber,
-                            modifier = Modifier.weight(1f)
-                        )
                     }
 
                     AnimatedContent(
@@ -597,14 +587,14 @@ fun DailyNotificationBriefingSheet(
                     Button(
                         onClick = {
                             onDismiss()
-                            onOpenJournalNotebook()
+                            onOpenNotesNotebook()
                         },
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Filled.EditNote, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(if (isEnglish) "Write in Journal Notebook" else "Viết ngay vào Quyển vở Nhật ký")
+                        Text(if (isEnglish) "Open Notes Notebook" else "Viết nhanh vào Quyển vở Ghi chú")
                     }
                 }
             }
@@ -627,8 +617,8 @@ fun DailyNotificationBriefingSheet(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
                         .clickable {
-                            onSaveQuoteToNotebook(item)
-                            savedBannerText = if (isEnglish) "Saved “${item.author}” to Journal!" else "Đã lưu câu của ${item.author} vào vở!"
+                            onSaveQuoteToNotes(item)
+                            savedBannerText = if (isEnglish) "Saved “${item.author}” to Notes!" else "Đã lưu câu của ${item.author} vào Ghi chú!"
                         }
                 ) {
                     Row(

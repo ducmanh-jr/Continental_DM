@@ -231,11 +231,11 @@ class DailyReminderWorker(
                 home2Intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            val journalIntent = Intent(context, MainActivity::class.java).apply {
+    val journalIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(EXTRA_OPEN_JOURNAL_DATE, LocalDate.now().toString())
+                putExtra(EXTRA_OPEN_HOME_PAGE, 1)
             }
-            val journalPending = PendingIntent.getActivity(
+            val home1Pending = PendingIntent.getActivity(
                 context,
                 notifId + 1,
                 journalIntent,
@@ -267,7 +267,7 @@ class DailyReminderWorker(
                 .setAutoCancel(true)
                 .setContentIntent(home2Pending)
                 .addAction(R.drawable.ic_notif_quote, "Mở Trang hai", home2Pending)
-                .addAction(R.drawable.ic_notif_brand, "Viết Nhật ký", journalPending)
+                .addAction(R.drawable.ic_notif_brand, "Trang chủ", home1Pending)
 
             if (largeIcon != null) {
                 builder.setLargeIcon(largeIcon)
@@ -294,14 +294,14 @@ class DailyReminderWorker(
 
             ensureChannel(context)
 
-            val journalIntent = Intent(context, MainActivity::class.java).apply {
+            val home1Intent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                putExtra(EXTRA_OPEN_JOURNAL_DATE, LocalDate.now().toString())
+                putExtra(EXTRA_OPEN_HOME_PAGE, 1)
             }
-            val journalPending = PendingIntent.getActivity(
+            val home1Pending = PendingIntent.getActivity(
                 context,
                 notifId,
-                journalIntent,
+                home1Intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             val home2Intent = Intent(context, MainActivity::class.java).apply {
@@ -324,15 +324,15 @@ class DailyReminderWorker(
                 .setStyle(
                     NotificationCompat.BigTextStyle()
                         .setBigContentTitle(question)
-                        .setSummaryText("Gợi ý viết Nhật ký hôm nay")
+                        .setSummaryText("Gợi ý & Cảm hứng hôm nay")
                         .bigText("$question\n\n$hint")
                 )
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setPriority(if (soundMode == "SILENT") NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
-                .setContentIntent(journalPending)
-                .addAction(R.drawable.ic_notif_brand, "Viết Nhật ký", journalPending)
+                .setContentIntent(home1Pending)
+                .addAction(R.drawable.ic_notif_brand, "Trang chủ", home1Pending)
                 .addAction(R.drawable.ic_notif_quote, "Mở Trang hai", home2Pending)
 
             NotificationManagerCompat.from(context).notify(notifId, builder.build())

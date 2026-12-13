@@ -22,7 +22,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ExpenseEntity::class,
         AppSettingsEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class DaySpaceDatabase : RoomDatabase() {
@@ -154,6 +154,12 @@ abstract class DaySpaceDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `app_settings` ADD COLUMN `journalPinCode` TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         fun getInstance(context: Context): DaySpaceDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -164,7 +170,7 @@ abstract class DaySpaceDatabase : RoomDatabase() {
                     .addMigrations(
                         MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4,
                         MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
-                        MIGRATION_7_8, MIGRATION_8_9
+                        MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10
                     )
                     .build()
                     .also { INSTANCE = it }

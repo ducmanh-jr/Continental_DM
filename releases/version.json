@@ -1,6 +1,6 @@
 {
-  "versionCode": 105,
-  "versionName": "1.1.4",
+  "versionCode": 106,
+  "versionName": "1.1.5",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Thiết kế lại hoàn toàn nút thông báo & bảng Cảm hứng 3D (xoay chuông 3D, lật thẻ 3D, nghiêng theo ngón tay)\n• Kho 65+ câu nói hay & động lực đa chủ đề (Động lực, Kỷ luật, Tư duy, Bình an) + bài viết từ Trang hai\n• Thẻ gợi ý \"Hôm nay bạn đã làm gì?\" với 16 câu hỏi theo buổi và nút lưu nhanh vào Quyển vở Nhật ký\n• Tùy chỉnh tần suất thông báo ra màn hình điện thoại (15 phút–6 tiếng hoặc 3 mốc/ngày), âm thanh, rung & giờ yên lặng ban đêm"
+  "changelog": "• Bảo mật Nhật ký: gỡ bỏ mọi nội dung liên quan đến Nhật ký khỏi phần thông báo & thông báo đẩy\n• Thêm tùy chọn Đặt mật khẩu Nhật ký (4 số) trong phần Tôi, dùng màn hình nhập PIN 4 số giống màn hình khóa chính\n• Khi ở tab Không gian và kéo dấu + sang trái để mở Nhật ký sẽ yêu cầu nhập mã PIN 4 số nếu đã thiết lập"
 }

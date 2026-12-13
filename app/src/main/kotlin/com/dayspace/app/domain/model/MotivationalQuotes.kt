@@ -101,8 +101,8 @@ object MotivationalQuotes {
         ReflectionPrompt(
             questionVi = "Hôm nay bạn đã làm gì khiến bản thân thấy tự hào dù chỉ một chút?",
             questionEn = "What did you do today that made you feel even a little proud?",
-            hintVi = "Ghi lại một khoảnh khắc nhỏ vào Quyển vở Nhật ký nhé.",
-            hintEn = "Jot down a small moment in your Journal Notebook.",
+            hintVi = "Ghi lại một khoảnh khắc nhỏ vào Ghi chú nhé.",
+            hintEn = "Jot down a small moment in your Notes.",
             timeSlot = "EVENING"
         ),
         ReflectionPrompt(
@@ -176,10 +176,10 @@ object MotivationalQuotes {
             timeSlot = "ANY"
         ),
         ReflectionPrompt(
-            questionVi = "Có bức ảnh hay kỷ niệm nào hôm nay bạn muốn dán vào Quyển vở Nhật ký không?",
-            questionEn = "Is there a photo or memory from today you want to place in your Journal?",
-            hintVi = "Mở Quyển vở Nhật ký và chèn ngay một tấm ảnh kỷ niệm.",
-            hintEn = "Open your Journal Notebook and attach a memory photo.",
+            questionVi = "Có khoảnh khắc nào hôm nay bạn muốn lưu lại trong Bộ sưu tập hay Ghi chú không?",
+            questionEn = "Is there a photo or memory from today you want to save?",
+            hintVi = "Lưu lại một tấm ảnh hoặc vài dòng ghi chú cho hôm nay.",
+            hintEn = "Save a photo or a few lines of notes for today.",
             timeSlot = "ANY"
         ),
         ReflectionPrompt(

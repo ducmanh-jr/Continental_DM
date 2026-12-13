@@ -1140,6 +1140,23 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun updateJournalPinCode(rawPin: String) {
+        val normalized = rawPin.filter { it.isDigit() }.take(4)
+        if (normalized.isNotEmpty() && normalized.length != 4) return
+        viewModelScope.launch {
+            val current = repo.getSettingsOnce()
+            val updated = current.copy(journalPinCode = normalized)
+            repo.updateSettings(updated)
+            val isEn = current.language == AppLanguage.EN.code
+            postFeedback(
+                when {
+                    normalized.length == 4 -> if (isEn) "Journal 4-digit PIN saved" else "Đã đặt mật khẩu Nhật ký 4 số"
+                    else -> if (isEn) "Journal PIN removed" else "Đã hủy mật khẩu Nhật ký"
+                }
+            )
+        }
+    }
+
     fun toggleThemeMode(mode: AppThemeMode) {
         updateSettings { it.copy(themeMode = mode.name) }
     }
