@@ -566,6 +566,65 @@ private fun GoActionProposalCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
+private fun QuizOptionRow(
+    badge: String,
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    accentColor: Color,
+    onClick: () -> Unit
+) {
+    val bgColor = if (selected) accentColor.copy(alpha = 0.12f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+    val borderColor = if (selected) accentColor else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    Surface(
+        shape = RoundedCornerShape(11.dp),
+        color = bgColor,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(11.dp))
+            .border(if (selected) 1.5.dp else 1.dp, borderColor, RoundedCornerShape(11.dp))
+            .clickable(enabled = enabled, onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) accentColor else MaterialTheme.colorScheme.surface)
+                    .border(1.dp, if (selected) accentColor else MaterialTheme.colorScheme.outlineVariant, CircleShape)
+            ) {
+                Text(
+                    text = badge,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun GoalQuizProposalCard(
     suggestedTitle: String,
     applied: Boolean,
@@ -573,18 +632,30 @@ private fun GoalQuizProposalCard(
     onCreateGoal: (GoActionProposal.CreateGoal) -> Unit,
     onNavigate: () -> Unit
 ) {
-    val topics = listOf("Học tập", "Khởi nghiệp", "Kỹ năng / Tiếng Anh", "Cá nhân")
-    val scopes = listOf(
-        GoalScope.DAILY to "Hôm nay",
-        GoalScope.WEEKLY to "Tuần (7 ngày)",
-        GoalScope.MONTHLY to "Tháng này",
-        GoalScope.YEARLY to "Cả năm"
+    val topics = listOf(
+        "A" to ("Học tập" to "📚 Học tập & Nâng cấp kiến thức"),
+        "B" to ("Khởi nghiệp" to "🚀 Khởi nghiệp & Xây sản phẩm nhỏ"),
+        "C" to ("Kỹ năng / Tiếng Anh" to "🌍 Ngoại ngữ & Kỹ năng mềm"),
+        "D" to ("Cá nhân" to "🌿 Sức khỏe & Cân bằng cá nhân")
     )
-    val stepCounts = listOf(3 to "3 bước gọn", 4 to "4 bước chuẩn", 5 to "5 bước kỹ")
+    val scopes = listOf(
+        "A" to (GoalScope.DAILY to "☀️ Trong hôm nay (1 ngày)"),
+        "B" to (GoalScope.WEEKLY to "📅 Tuần này (7 ngày)"),
+        "C" to (GoalScope.MONTHLY to "🗓️ Trọn tháng này"),
+        "D" to (GoalScope.YEARLY to "🌟 Dài hạn cả năm")
+    )
+    val stepCounts = listOf(
+        "A" to (3 to "⚡ 3 bước gọn nhẹ"),
+        "B" to (4 to "✨ 4 bước vừa vặn"),
+        "C" to (5 to "📋 5 bước chi tiết"),
+        "D" to (4 to "🌸 4 bước nhẹ nhàng (tùy chỉnh tên)")
+    )
 
-    var selectedTopic by remember { mutableStateOf(topics.first()) }
+    var stepIndex by remember { mutableIntStateOf(0) }
+    var selectedTopic by remember { mutableStateOf(topics.first().second.first) }
     var selectedScope by remember { mutableStateOf(GoalScope.WEEKLY) }
     var selectedStepCount by remember { mutableIntStateOf(4) }
+    var showCustomTitle by remember { mutableStateOf(suggestedTitle.isNotBlank()) }
     var customTitle by remember { mutableStateOf(suggestedTitle) }
 
     Surface(
@@ -598,98 +669,176 @@ private fun GoalQuizProposalCard(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("0. Tên mục tiêu (chọn hoặc tự nhập):", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            OutlinedTextField(
-                value = customTitle,
-                onValueChange = { customTitle = it },
-                enabled = !applied,
-                placeholder = { Text("Để trống sẽ tự đặt theo hướng bên dưới", fontSize = 12.sp) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Text("1. Hướng mục tiêu?", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                topics.forEach { t ->
-                    FilterChip(selected = selectedTopic == t, enabled = !applied, onClick = { selectedTopic = t }, label = { Text(t, fontSize = 11.sp) })
-                }
-            }
-            Text("2. Thời gian hoàn thành?", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                scopes.forEach { (sc, lbl) ->
-                    FilterChip(selected = selectedScope == sc, enabled = !applied, onClick = { selectedScope = sc }, label = { Text(lbl, fontSize = 11.sp) })
-                }
-            }
-            Text("3. Số bước thực hiện?", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                stepCounts.forEach { (cnt, lbl) ->
-                    FilterChip(selected = selectedStepCount == cnt, enabled = !applied, onClick = { selectedStepCount = cnt }, label = { Text(lbl, fontSize = 11.sp) })
-                }
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    enabled = !applied,
-                    onClick = {
-                        val zone = ZoneId.systemDefault()
-                        val today = LocalDate.now(zone)
-                        val end = when (selectedScope) {
-                            GoalScope.DAILY -> today
-                            GoalScope.WEEKLY -> today.plusDays(6)
-                            GoalScope.MONTHLY -> today.withDayOfMonth(today.lengthOfMonth())
-                            else -> LocalDate.of(today.year, 12, 31)
-                        }
-                        val baseSteps = when (selectedTopic) {
-                            "Khởi nghiệp" -> listOf(
-                                "Chọn 1 vấn đề thực tế quanh mình",
-                                "Hỏi nhu cầu 3–5 người dùng tiềm năng",
-                                "Phác thảo giải pháp MVP tối giản",
-                                "Làm bản thử đầu tiên",
-                                "Đánh giá phản hồi & cải tiến"
-                            )
-                            "Kỹ năng / Tiếng Anh" -> listOf(
-                                "Chốt tài liệu/chủ đề trọng tâm",
-                                "Luyện tập đều 30 phút mỗi ngày",
-                                "Áp dụng vào 1 bài thực tế",
-                                "Ghi lại lỗi sai thường gặp",
-                                "Kiểm tra lại kết quả cuối kỳ"
-                            )
-                            else -> listOf(
-                                "Xác định 1 mục tiêu cụ thể cần đạt",
-                                "Chia nhỏ thành phiên tập trung 45 phút",
-                                "Thực hành qua bài tập hoặc dự án nhỏ",
-                                "Ôn lại các điểm còn yếu",
-                                "Tổng kết thành quả đạt được"
-                            )
-                        }
-                        onCreateGoal(
-                            GoActionProposal.CreateGoal(
-                                title = customTitle.trim().ifBlank { "Mục tiêu $selectedTopic" },
-                                scope = selectedScope,
-                                startDateMillis = today.atStartOfDay(zone).toInstant().toEpochMilli(),
-                                endDateMillis = end.atTime(23, 59).atZone(zone).toInstant().toEpochMilli(),
-                                steps = baseSteps.take(selectedStepCount)
-                            )
-                        )
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1.3f)
-                ) {
-                    if (applied) {
-                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Đã tạo thành công!", fontSize = 11.sp)
-                    } else {
-                        Text("Tạo Mục tiêu", fontSize = 12.sp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "🎯 Câu ${stepIndex + 1}/3",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = accentIndigo
+                )
+                if (stepIndex > 0 && !applied) {
+                    TextButton(
+                        onClick = { stepIndex = (stepIndex - 1).coerceAtLeast(0) },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text("Quay lại", fontSize = 11.sp)
                     }
                 }
-                TextButton(onClick = onNavigate, modifier = Modifier.weight(0.9f)) {
-                    Text("Mở Mục tiêu", fontSize = 11.sp, maxLines = 1)
+            }
+
+            androidx.compose.animation.AnimatedContent(
+                targetState = stepIndex,
+                label = "goalQuizStepTransition"
+            ) { currentStep ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    when (currentStep) {
+                        0 -> {
+                            Text(
+                                "Cậu chủ muốn đặt mục tiêu theo hướng nào?",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            topics.forEach { (badge, pair) ->
+                                val (topicKey, displayLabel) = pair
+                                QuizOptionRow(
+                                    badge = badge,
+                                    label = displayLabel,
+                                    selected = selectedTopic == topicKey,
+                                    enabled = !applied,
+                                    accentColor = accentIndigo,
+                                    onClick = {
+                                        selectedTopic = topicKey
+                                        stepIndex = 1
+                                    }
+                                )
+                            }
+                        }
+                        1 -> {
+                            Text(
+                                "Mình đặt nhịp thời gian bao lâu cho vừa vặn?",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            scopes.forEach { (badge, pair) ->
+                                val (scopeVal, displayLabel) = pair
+                                QuizOptionRow(
+                                    badge = badge,
+                                    label = displayLabel,
+                                    selected = selectedScope == scopeVal,
+                                    enabled = !applied,
+                                    accentColor = accentIndigo,
+                                    onClick = {
+                                        selectedScope = scopeVal
+                                        stepIndex = 2
+                                    }
+                                )
+                            }
+                        }
+                        else -> {
+                            Text(
+                                "Chia thành mấy bước nhỏ cho dễ đi?",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            stepCounts.forEach { (badge, pair) ->
+                                val (cnt, displayLabel) = pair
+                                QuizOptionRow(
+                                    badge = badge,
+                                    label = displayLabel,
+                                    selected = selectedStepCount == cnt && ((badge == "D") == showCustomTitle),
+                                    enabled = !applied,
+                                    accentColor = accentIndigo,
+                                    onClick = {
+                                        selectedStepCount = cnt
+                                        if (badge == "D") showCustomTitle = true
+                                    }
+                                )
+                            }
+                            if (showCustomTitle) {
+                                OutlinedTextField(
+                                    value = customTitle,
+                                    onValueChange = { customTitle = it },
+                                    enabled = !applied,
+                                    placeholder = { Text("Tên riêng (bỏ trống sẽ tự đặt)", fontSize = 12.sp) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (stepIndex == 2 || applied) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = !applied,
+                        onClick = {
+                            val zone = ZoneId.systemDefault()
+                            val today = LocalDate.now(zone)
+                            val end = when (selectedScope) {
+                                GoalScope.DAILY -> today
+                                GoalScope.WEEKLY -> today.plusDays(6)
+                                GoalScope.MONTHLY -> today.withDayOfMonth(today.lengthOfMonth())
+                                else -> LocalDate.of(today.year, 12, 31)
+                            }
+                            val baseSteps = when (selectedTopic) {
+                                "Khởi nghiệp" -> listOf(
+                                    "Chọn 1 vấn đề thực tế quanh mình",
+                                    "Hỏi nhu cầu 3–5 người dùng tiềm năng",
+                                    "Phác thảo giải pháp MVP tối giản",
+                                    "Làm bản thử đầu tiên",
+                                    "Đánh giá phản hồi & cải tiến"
+                                )
+                                "Kỹ năng / Tiếng Anh" -> listOf(
+                                    "Chốt tài liệu/chủ đề trọng tâm",
+                                    "Luyện tập đều 30 phút mỗi ngày",
+                                    "Áp dụng vào 1 bài thực tế",
+                                    "Ghi lại lỗi sai thường gặp",
+                                    "Kiểm tra lại kết quả cuối kỳ"
+                                )
+                                else -> listOf(
+                                    "Xác định 1 mục tiêu cụ thể cần đạt",
+                                    "Chia nhỏ thành phiên tập trung 45 phút",
+                                    "Thực hành qua bài tập hoặc dự án nhỏ",
+                                    "Ôn lại các điểm còn yếu",
+                                    "Tổng kết thành quả đạt được"
+                                )
+                            }
+                            onCreateGoal(
+                                GoActionProposal.CreateGoal(
+                                    title = customTitle.trim().ifBlank { "Mục tiêu $selectedTopic" },
+                                    scope = selectedScope,
+                                    startDateMillis = today.atStartOfDay(zone).toInstant().toEpochMilli(),
+                                    endDateMillis = end.atTime(23, 59).atZone(zone).toInstant().toEpochMilli(),
+                                    steps = baseSteps.take(selectedStepCount)
+                                )
+                            )
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1.3f)
+                    ) {
+                        if (applied) {
+                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Đã tạo thành công!", fontSize = 11.sp)
+                        } else {
+                            Text("Tạo Mục tiêu", fontSize = 12.sp)
+                        }
+                    }
+                    TextButton(onClick = onNavigate, modifier = Modifier.weight(0.9f)) {
+                        Text("Mở Mục tiêu", fontSize = 11.sp, maxLines = 1)
+                    }
                 }
             }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HabitQuizProposalCard(
     suggestedTitle: String,
@@ -698,10 +847,21 @@ private fun HabitQuizProposalCard(
     onCreateHabit: (GoActionProposal.CreateHabit) -> Unit,
     onNavigate: () -> Unit
 ) {
-    val habitTypes = listOf("Đọc & Nghiên cứu", "Học & Code mỗi ngày", "Vận động sức khỏe", "Ngủ đúng giờ")
-    val chartScopes = listOf("DAY" to "Theo ngày", "WEEK" to "Theo tuần", "MONTH" to "Theo tháng", "YEAR" to "Theo năm")
+    val habitTypes = listOf(
+        "A" to ("Đọc & Nghiên cứu" to "📖 Đọc & Nghiên cứu mỗi ngày"),
+        "B" to ("Học & Code mỗi ngày" to "💻 Học & Code đều đặn"),
+        "C" to ("Vận động sức khỏe" to "🏃 Vận động & Chăm sóc sức khỏe"),
+        "D" to ("Ngủ đúng giờ" to "🌙 Ngủ sớm & Giữ nhịp nghỉ ngơi")
+    )
+    val chartScopes = listOf(
+        "A" to ("DAY" to "☀️ Theo ngày"),
+        "B" to ("WEEK" to "📅 Theo tuần"),
+        "C" to ("MONTH" to "🗓️ Theo tháng"),
+        "D" to ("YEAR" to "📈 Theo năm")
+    )
 
-    var selectedType by remember { mutableStateOf(habitTypes.first()) }
+    var stepIndex by remember { mutableIntStateOf(0) }
+    var selectedType by remember { mutableStateOf(habitTypes.first().second.first) }
     var selectedChartScope by remember { mutableStateOf("MONTH") }
     var customTitle by remember { mutableStateOf(suggestedTitle) }
 
@@ -716,51 +876,109 @@ private fun HabitQuizProposalCard(
             modifier = Modifier.padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text("0. Tên thói quen (chọn hoặc tự nhập):", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            OutlinedTextField(
-                value = customTitle,
-                onValueChange = { customTitle = it },
-                enabled = !applied,
-                placeholder = { Text("Để trống sẽ dùng tên bạn chọn bên dưới", fontSize = 12.sp) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Text("1. Chọn loại thói quen?", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                habitTypes.forEach { t ->
-                    FilterChip(selected = selectedType == t, enabled = !applied, onClick = { selectedType = t }, label = { Text(t, fontSize = 11.sp) })
-                }
-            }
-            Text("2. Biểu đồ theo dõi?", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                chartScopes.forEach { (sc, lbl) ->
-                    FilterChip(selected = selectedChartScope == sc, enabled = !applied, onClick = { selectedChartScope = sc }, label = { Text(lbl, fontSize = 11.sp) })
-                }
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    enabled = !applied,
-                    onClick = {
-                        onCreateHabit(
-                            GoActionProposal.CreateHabit(
-                                title = customTitle.trim().ifBlank { selectedType },
-                                chartScope = selectedChartScope
-                            )
-                        )
-                    },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1.3f)
-                ) {
-                    if (applied) {
-                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Đã tạo thành công!", fontSize = 11.sp)
-                    } else {
-                        Text("Tạo Thói quen", fontSize = 12.sp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "🌱 Câu ${stepIndex + 1}/2",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = accentIndigo
+                )
+                if (stepIndex > 0 && !applied) {
+                    TextButton(
+                        onClick = { stepIndex = 0 },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                    ) {
+                        Text("Quay lại", fontSize = 11.sp)
                     }
                 }
-                TextButton(onClick = onNavigate, modifier = Modifier.weight(0.9f)) {
-                    Text("Mở Thói quen", fontSize = 11.sp, maxLines = 1)
+            }
+
+            androidx.compose.animation.AnimatedContent(
+                targetState = stepIndex,
+                label = "habitQuizStepTransition"
+            ) { currentStep ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (currentStep == 0) {
+                        Text(
+                            "Cậu chủ muốn nuôi dưỡng thói quen nào?",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        habitTypes.forEach { (badge, pair) ->
+                            val (typeKey, displayLabel) = pair
+                            QuizOptionRow(
+                                badge = badge,
+                                label = displayLabel,
+                                selected = selectedType == typeKey,
+                                enabled = !applied,
+                                accentColor = accentIndigo,
+                                onClick = {
+                                    selectedType = typeKey
+                                    stepIndex = 1
+                                }
+                            )
+                        }
+                    } else {
+                        Text(
+                            "Theo dõi biểu đồ theo khung nào cho tiện?",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        chartScopes.forEach { (badge, pair) ->
+                            val (scopeKey, displayLabel) = pair
+                            QuizOptionRow(
+                                badge = badge,
+                                label = displayLabel,
+                                selected = selectedChartScope == scopeKey,
+                                enabled = !applied,
+                                accentColor = accentIndigo,
+                                onClick = { selectedChartScope = scopeKey }
+                            )
+                        }
+                        if (suggestedTitle.isNotBlank()) {
+                            OutlinedTextField(
+                                value = customTitle,
+                                onValueChange = { customTitle = it },
+                                enabled = !applied,
+                                placeholder = { Text("Tên riêng (bỏ trống sẽ dùng tên đã chọn)", fontSize = 12.sp) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (stepIndex == 1 || applied) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        enabled = !applied,
+                        onClick = {
+                            onCreateHabit(
+                                GoActionProposal.CreateHabit(
+                                    title = customTitle.trim().ifBlank { selectedType },
+                                    chartScope = selectedChartScope
+                                )
+                            )
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1.3f)
+                    ) {
+                        if (applied) {
+                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Đã tạo thành công!", fontSize = 11.sp)
+                        } else {
+                            Text("Tạo Thói quen", fontSize = 12.sp)
+                        }
+                    }
+                    TextButton(onClick = onNavigate, modifier = Modifier.weight(0.9f)) {
+                        Text("Mở Thói quen", fontSize = 11.sp, maxLines = 1)
+                    }
                 }
             }
         }
