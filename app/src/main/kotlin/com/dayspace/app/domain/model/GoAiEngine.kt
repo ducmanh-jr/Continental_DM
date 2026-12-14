@@ -129,39 +129,31 @@ object GoAiEngine {
         val title = p.userTitle.ifBlank { "cậu chủ" }
         val hour = now.hour
         val today = now.toLocalDate()
-        val pendingTasks = snapshot.tasks.count { it.status != TaskStatus.DONE.name }
-        val activeGoals = snapshot.goals.count { it.status != TaskStatus.DONE.name && it.progressPercent < 100 }
-        val doneHabits = snapshot.habitRecords.count { it.dateKey == today.toString() && it.completed }
-        val totalHabits = snapshot.habits.size
 
-        val timeNote = when {
+        val greetingLine = when {
             isLateNight(hour, p.sleepHour, p.wakeHour) ->
-                "Thưa $title, đã quá giờ nghỉ ngơi thường lệ (${p.sleepHour}h) rồi ạ. Xin phép $title xem nhanh việc cần thiết rồi nghỉ sớm."
+                "Dạ thưa $title, đã khuya rồi — xin phép giữ mọi thứ gọn để $title nghỉ sớm ạ."
             hour == p.lowEnergyHour || hour == p.lowEnergyHour + 1 ->
-                "Thưa $title, tầm ${p.lowEnergyHour}h thường dễ xuống nhịp. Tôi xin phép đề xuất một việc nhẹ để $title khởi động thoải mái ạ."
+                "Dạ thưa $title, tầm ${p.lowEnergyHour}h dễ xuống nhịp — tôi gợi ý $title chọn 1 việc nhẹ để khởi động ạ."
             hour == p.peakHour || hour == p.peakHour + 1 ->
-                "Thưa $title, đã vào khung giờ tập trung cao nhất (${p.peakHour}h) của $title rồi ạ. Tôi đã sẵn sàng gợi ý và sắp xếp kế hoạch."
+                "Dạ thưa $title, đã vào giờ vàng ${p.peakHour}h — đây là lúc tốt nhất để $title tập trung cho việc trọng tâm ạ."
             hour in 5..11 ->
-                "Kính chào buổi sáng $title. Hiện có $pendingTasks việc đang chờ, $activeGoals mục tiêu đang mở và $doneHabits/$totalHabits thói quen hôm nay."
+                "Kính chào buổi sáng $title. Xin phép gợi ý $title chốt 1 đầu việc quan trọng nhất cho sáng nay ạ."
             hour in 12..17 ->
-                "Kính chào buổi chiều $title. Hiện có $pendingTasks đầu việc và $activeGoals mục tiêu đang chạy."
+                "Kính chào buổi chiều $title. Tôi gợi ý $title rà nhanh việc hạn hôm nay hoặc đọc ngắn 15 phút ạ."
             else ->
-                "Kính chào buổi tối $title. Tôi xin phép gợi ý vài đầu việc gọn gàng để chốt ngày hiệu quả ạ."
+                "Kính chào buổi tối $title. Tôi gợi ý $title chuẩn bị 1 bước nhẹ trước khi nghỉ ngơi ạ."
         }
 
-        val weekendNote = if (
+        val weekendHint = if (
             (today.dayOfWeek == DayOfWeek.SATURDAY || today.dayOfWeek == DayOfWeek.SUNDAY) &&
             p.weekendFocus.isNotBlank()
-        ) {
-            "\n💡 *Đề xuất cuối tuần*: Hôm nay rất hợp để $title dành 30 phút cho **${p.weekendFocus}** ạ."
-        } else {
-            "\n💡 *Đề xuất nhanh*: Nếu $title đang thấy mông lung hoặc cần tìm việc làm ngay, tôi có thể định hướng từng bước ạ."
-        }
+        ) "\nCuối tuần rất hợp để $title dành 30 phút cho **${p.weekendFocus}**." else ""
 
         return GoChatMessage(
             id = System.currentTimeMillis(),
             isUser = false,
-            text = "Dạ thưa $title, tôi là **Go** — quản gia riêng của $title ạ.\n$timeNote$weekendNote",
+            text = "$greetingLine$weekendHint",
             quickReplies = listOf(
                 "Tôi đang mất phương hướng, nên làm gì?",
                 "Hôm nay tôi phải làm gì?",

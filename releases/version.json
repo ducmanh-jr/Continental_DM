@@ -1,6 +1,6 @@
 {
-  "versionCode": 111,
-  "versionName": "1.1.10",
+  "versionCode": 112,
+  "versionName": "1.1.11",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Bổ sung Lộ trình Định hướng 7 ngày (3 bước rõ ràng + thẻ Mục tiêu 1 chạm) khi cậu chủ thấy mông lung, chưa rõ phương hướng\n• Tách hoàn toàn hồ sơ cá nhân ra khỏi mã nguồn: lưu cục bộ trên điện thoại và mã hóa AES-256-GCM qua Android Keystore (giữ nguyên qua các lần cập nhật app, không lộ lên GitHub)"
+  "changelog": "• Làm trong suốt nền icon AI Go để hòa vào thanh tiêu đề\n• Rút gọn lời chào đầu tiên của Go (1 câu chào + 1 định hướng ngắn theo khung giờ)\n• Xếp các câu hỏi gợi ý theo hàng dọc sát bên trái gọn gàng, dễ bấm"
 }

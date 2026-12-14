@@ -319,14 +319,14 @@ fun GoAiChatSheet(
                             }
                         }
 
-                        // Contextual quick replies under the latest Go message
+                        // Contextual quick replies stacked vertically, flush left under the latest Go message
                         if (!msg.isUser && msg.quickReplies.isNotEmpty() && msg.id == messages.lastOrNull()?.id) {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(top = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    .padding(top = 8.dp),
+                                horizontalAlignment = Alignment.Start,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 msg.quickReplies.forEach { reply ->
                                     Surface(
@@ -341,7 +341,7 @@ fun GoAiChatSheet(
                                             text = reply,
                                             style = MaterialTheme.typography.labelSmall,
                                             color = accentIndigo,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                                         )
                                     }
                                 }

@@ -390,20 +390,14 @@ private fun GoAiTopBarButton(
                         scaleX = scale.value
                         scaleY = scale.value
                         cameraDistance = 8f * density
-                    }
-                    .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(accentIndigo.copy(alpha = 0.14f), accentCyan.copy(alpha = 0.14f))
-                        )
-                    ),
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Filled.AutoAwesome,
                     contentDescription = "Go AI",
                     tint = accentIndigo,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
