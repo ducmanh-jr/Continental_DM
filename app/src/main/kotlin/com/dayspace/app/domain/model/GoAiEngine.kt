@@ -686,9 +686,9 @@ object GoAiEngine {
             proposal = autoTaskProposal,
             navigateTarget = GoNavigationTarget.TASKS,
             quickReplies = listOf(
-                "Thêm việc: ${suggestedTasks.getOrElse(1) { "Thực hành 30 phút" }}",
-                "Kể cho tôi một câu chuyện nhỏ",
-                "Hôm nay có ý tưởng sáng tạo nào hay không?"
+                "⏱️ Bắt đầu tập trung 25 phút",
+                "🎯 Tạo mục tiêu mới",
+                "🌸 Kể cho tôi một câu chuyện nhỏ"
             )
         )
     }

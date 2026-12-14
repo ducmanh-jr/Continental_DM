@@ -1,6 +1,6 @@
 {
-  "versionCode": 123,
-  "versionName": "1.1.22",
+  "versionCode": 124,
+  "versionName": "1.1.23",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Làm mượt hiệu ứng xuất hiện tin nhắn & câu trả lời của Go (trượt nhẹ, hiện dần trên GPU + tách nhịp 95ms, cuộn sau khi đo layout)"
+  "changelog": "• Cân chỉnh lại độ rộng bong bóng chat (332dp), viền thẻ hành động 0.8dp thanh mảnh và chip gợi ý 1 dòng gọn gàng"
 }

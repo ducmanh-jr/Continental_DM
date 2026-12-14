@@ -84,6 +84,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -294,7 +295,7 @@ private fun GoChatMessageItem(
                 bottomEnd = if (msg.isUser) 4.dp else 18.dp
             ),
             color = if (msg.isUser) accentIndigo else softLavender,
-            modifier = Modifier.widthIn(max = 315.dp)
+            modifier = Modifier.widthIn(max = if (msg.isUser) 280.dp else 332.dp)
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -392,16 +393,16 @@ private fun GoChatMessageItem(
                     ) {
                         TextButton(
                             onClick = { onSaveReplyToNote(msg.text) },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                            modifier = Modifier.heightIn(min = 28.dp)
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.heightIn(min = 24.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.BookmarkAdd,
                                 contentDescription = null,
-                                modifier = Modifier.size(14.dp)
+                                modifier = Modifier.size(13.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Lưu vào Ghi chú", fontSize = 11.sp)
+                            Text("Lưu vào Ghi chú", fontSize = 10.5.sp)
                         }
                     }
                 }
@@ -429,7 +430,9 @@ private fun GoChatMessageItem(
                             text = reply,
                             style = MaterialTheme.typography.labelSmall,
                             color = accentIndigo,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
                         )
                     }
                 }
@@ -533,15 +536,15 @@ private fun GoActionProposalCard(
     val zone = ZoneId.systemDefault()
     val dateFmt = DateTimeFormatter.ofPattern("dd/MM")
     Surface(
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surface,
         modifier = Modifier
             .fillMaxWidth()
-            .border(1.dp, accentIndigo.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
+            .border(0.8.dp, accentIndigo.copy(alpha = 0.24f), RoundedCornerShape(12.dp))
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             when (proposal) {
                 is GoActionProposal.CreateGoal -> {
