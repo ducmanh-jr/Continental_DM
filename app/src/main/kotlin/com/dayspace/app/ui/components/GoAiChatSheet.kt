@@ -110,22 +110,6 @@ fun GoAiChatSheet(
     val avatarBrush = remember(accentIndigo) {
         Brush.linearGradient(listOf(accentIndigo, Color(0xFF06B6D4)))
     }
-    val quickStartPrompts = remember {
-        listOf(
-            "Gợi ý cơ hội khởi nghiệp",
-            "Đề xuất việc nên làm ngay",
-            "Hôm nay tôi phải làm gì?",
-            "Mục tiêu hôm nay là gì?",
-            "Tạo mục tiêu học tập tuần tới",
-            "Tạo mục tiêu khởi nghiệp",
-            "Thêm việc ôn thuật toán",
-            "Tạo thói quen đọc sách",
-            "Lịch tuần tới có gì?",
-            "Tuần này tiêu bao nhiêu?",
-            "Tôi đang hơi nản",
-            "Tổng kết hôm nay"
-        )
-    }
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
@@ -200,20 +184,7 @@ fun GoAiChatSheet(
 
             HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
 
-            // Quick-start prompt chips (LazyRow for zero off-screen composition overhead)
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(quickStartPrompts, key = { it }) { chip ->
-                    FilterChip(
-                        selected = false,
-                        onClick = { onSendMessage(chip) },
-                        label = { Text(chip, fontSize = 12.sp) }
-                    )
-                }
-            }
+            // Clean minimalist layout: no permanent top chip bar cluttering the header
 
             // Chat Messages
             LazyColumn(

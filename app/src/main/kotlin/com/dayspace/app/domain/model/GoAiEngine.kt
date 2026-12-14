@@ -136,14 +136,10 @@ object GoAiEngine {
             isUser = false,
             text = "Tôi là **Go**, trợ lý riêng của cậu chủ đây 👋\n$timeNote$weekendTip\n\nCậu chủ muốn hỏi việc hôm nay, xem mục tiêu, hay tạo kế hoạch mới nào?",
             quickReplies = listOf(
-                "Gợi ý cơ hội khởi nghiệp hôm nay",
-                "Đề xuất 3 việc nên làm ngay",
                 "Hôm nay tôi phải làm gì?",
                 "Mục tiêu hôm nay của tôi là gì?",
-                "Tạo mục tiêu học tập cho tuần tới",
-                "Tạo mục tiêu khởi nghiệp tuần tới",
-                "Lịch tuần tới có gì?",
-                "Tôi đang hơi nản"
+                "Gợi ý cơ hội khởi nghiệp",
+                "Tạo mục tiêu học tập cho tuần tới"
             )
         )
     }
@@ -392,8 +388,7 @@ object GoAiEngine {
             navigateTarget = GoNavigationTarget.TASKS,
             quickReplies = listOf(
                 "Thêm việc: ${suggestedTasks.getOrElse(1) { "Code 1 mini-project" }}",
-                "Thêm việc: ${suggestedTasks.getOrElse(2) { "Đọc bài phân tích startup" }}",
-                "Gợi ý cơ hội khởi nghiệp hôm nay",
+                "Gợi ý cơ hội khởi nghiệp",
                 "Tạo mục tiêu học tập cho tuần tới"
             )
         )
@@ -817,8 +812,7 @@ object GoAiEngine {
                 )
             ),
             quickReplies = listOf(
-                "Đề xuất 3 việc nên làm ngay",
-                "Thêm việc: Ghi ra 3 vấn đề thực tế để khởi nghiệp",
+                "Đề xuất việc nên làm ngay",
                 "Tạo mục tiêu học tập cho tuần tới",
                 "Ghi chú lại: Ý tưởng sản phẩm mới"
             )
