@@ -148,19 +148,12 @@ fun GoAiChatSheet(
                     ) {
                         Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                     }
-                    Column {
-                        Text(
-                            text = "Go · Quản gia riêng",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = DaySpaceTheme.colors.textPrimary
-                        )
-                        Text(
-                            text = "100% Offline · Không đọc Nhật ký",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = DaySpaceTheme.colors.textSecondary
-                        )
-                    }
+                    Text(
+                        text = "Go",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = DaySpaceTheme.colors.textPrimary
+                    )
                 }
                 Row {
                     IconButton(onClick = { showProfileDialog = true }) {

@@ -1,6 +1,6 @@
 {
-  "versionCode": 113,
-  "versionName": "1.1.12",
+  "versionCode": 114,
+  "versionName": "1.1.13",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Tối ưu triệt để độ mượt cho Go: tách riêng ô nhập & từng bong bóng chat để gõ phím không bị giật, loại bỏ animation nặng gây lag khi mở và cuộn"
+  "changelog": "• Tinh giản tiêu đề khung chat chỉ còn gọn \"Go\""
 }
