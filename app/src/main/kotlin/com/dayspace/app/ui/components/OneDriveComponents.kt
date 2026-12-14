@@ -448,18 +448,18 @@ private fun NotificationBellButton(
         label = "bellTint"
     )
 
-    val ambientPulse = if (hasUnreadInspiration) {
+    val ambientPulseState = if (hasUnreadInspiration) {
         val ambientTransition = rememberInfiniteTransition(label = "bellAmbient")
         ambientTransition.animateFloat(
-            initialValue = 0.88f,
-            targetValue = 1.18f,
+            initialValue = 0.90f,
+            targetValue = 1.15f,
             animationSpec = infiniteRepeatable(
                 animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "ambientPulse"
-        ).value
-    } else 1f
+        )
+    } else null
 
     Box(contentAlignment = Alignment.Center) {
         if (updateDownloadState is UpdateDownloadState.Downloading) {
@@ -500,7 +500,7 @@ private fun NotificationBellButton(
                                 Color.Transparent
                             )
                         ),
-                        radius = radiusBase * 1.35f * ambientPulse
+                        radius = radiusBase * 1.35f * (ambientPulseState?.value ?: 1f)
                     )
                 }
                 val p = rippleBurst.value
@@ -611,8 +611,9 @@ private fun NotificationBellButton(
                     .padding(top = 7.dp, end = 7.dp)
                     .size(10.dp)
                     .graphicsLayer {
-                        scaleX = ambientPulse
-                        scaleY = ambientPulse
+                        val pulse = ambientPulseState?.value ?: 1f
+                        scaleX = pulse
+                        scaleY = pulse
                     }
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.background)

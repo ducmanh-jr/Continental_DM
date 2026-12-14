@@ -17,6 +17,18 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.TemporalAdjusters
 
+enum class GoNavigationTarget(val labelVi: String) {
+    PLANS_GOALS("Mục tiêu"),
+    PLANS_HABITS("Thói quen"),
+    PLANS_CALENDAR("Lịch"),
+    TASKS("Việc làm"),
+    EXPENSES("Sổ chi tiêu"),
+    NOTES("Ghi chú"),
+    HOME_2("Trang hai"),
+    SPACE("Không gian"),
+    PHOTOS("Bộ sưu tập")
+}
+
 sealed interface GoActionProposal {
     data class CreateGoal(
         val title: String,
@@ -72,7 +84,8 @@ data class GoChatMessage(
     val timestampMillis: Long = System.currentTimeMillis(),
     val proposal: GoActionProposal? = null,
     val proposalApplied: Boolean = false,
-    val quickReplies: List<String> = emptyList()
+    val quickReplies: List<String> = emptyList(),
+    val navigateTarget: GoNavigationTarget? = null
 )
 
 /**
@@ -123,10 +136,14 @@ object GoAiEngine {
             isUser = false,
             text = "Tôi là **Go**, trợ lý riêng của cậu chủ đây 👋\n$timeNote$weekendTip\n\nCậu chủ muốn hỏi việc hôm nay, xem mục tiêu, hay tạo kế hoạch mới nào?",
             quickReplies = listOf(
+                "Gợi ý cơ hội khởi nghiệp hôm nay",
+                "Đề xuất 3 việc nên làm ngay",
                 "Hôm nay tôi phải làm gì?",
                 "Mục tiêu hôm nay của tôi là gì?",
                 "Tạo mục tiêu học tập cho tuần tới",
-                "Tổng kết hôm nay"
+                "Tạo mục tiêu khởi nghiệp tuần tới",
+                "Lịch tuần tới có gì?",
+                "Tôi đang hơi nản"
             )
         )
     }
@@ -150,14 +167,38 @@ object GoAiEngine {
             )
         }
 
+        // 0b. Direct quick navigation commands ("Mở kế hoạch", "Đi tới chi tiêu", ...)
+        if (containsAny(lower, "mở ", "đi tới ", "vào trang ", "sang trang ")) {
+            val navTarget = when {
+                containsAny(lower, "mục tiêu", "kế hoạch") -> GoNavigationTarget.PLANS_GOALS
+                containsAny(lower, "thói quen") -> GoNavigationTarget.PLANS_HABITS
+                containsAny(lower, "lịch", "sự kiện") -> GoNavigationTarget.PLANS_CALENDAR
+                containsAny(lower, "việc làm", "nhiệm vụ", "công việc") -> GoNavigationTarget.TASKS
+                containsAny(lower, "chi tiêu", "tài chính") -> GoNavigationTarget.EXPENSES
+                containsAny(lower, "ghi chú") -> GoNavigationTarget.NOTES
+                containsAny(lower, "trang hai", "trang 2") -> GoNavigationTarget.HOME_2
+                containsAny(lower, "không gian") -> GoNavigationTarget.SPACE
+                containsAny(lower, "bộ sưu tập", "ảnh") -> GoNavigationTarget.PHOTOS
+                else -> null
+            }
+            if (navTarget != null) {
+                return GoChatMessage(
+                    id = System.currentTimeMillis(),
+                    isUser = false,
+                    text = "🧭 Cậu chủ chạm nút bên dưới để đi thẳng tới **${navTarget.labelVi}** nhé:",
+                    navigateTarget = navTarget
+                )
+            }
+        }
+
         // 1. Procrastination / Boredom / Motivation
         if (containsAny(lower, "chán", "nản", "lười", "mệt", "không muốn làm", "trì hoãn", "động lực", "câu nói hay")) {
             return handleMotivationAndAntiProcrastination(snapshot, now)
         }
 
-        // 2. Startup / CS idea
-        if (containsAny(lower, "khởi nghiệp", "startup", "ý tưởng", "khoa học máy tính") && !containsAny(lower, "tạo mục tiêu", "lập mục tiêu")) {
-            return handleStartupAdvice(snapshot, now)
+        // 2. Opportunities & Proactive Ideas ("Cơ hội", "Gợi ý", "Đề xuất")
+        if (containsAny(lower, "cơ hội", "đề xuất", "gợi ý", "khởi nghiệp", "startup", "ý tưởng", "khoa học máy tính") && !containsAny(lower, "tạo mục tiêu", "lập mục tiêu")) {
+            return handleOpportunitiesAndStartup(snapshot, now, zoneId)
         }
 
         // 3. Create Goal (e.g. "Tôi muốn tạo mục tiêu học tập cho tuần tới")
@@ -300,6 +341,9 @@ object GoAiEngine {
             sb.append("\n")
         }
 
+        var autoTaskProposal: GoActionProposal.CreateTask? = null
+        val suggestedTasks = buildProactiveTaskSuggestions(now)
+
         if (dueTodayOrOpen.isNotEmpty()) {
             val showCount = if (hour in 21..23 || hour in 9..11) 3 else 5
             sb.append("✅ **Việc ưu tiên theo hạn chót**:\n")
@@ -310,8 +354,26 @@ object GoAiEngine {
                 } ?: ""
                 sb.append("${idx + 1}. ${t.title}$dueStr\n")
             }
+            if (dueTodayOrOpen.size <= 1) {
+                sb.append("\n💡 **Go gợi ý thêm việc để tận dụng ngày hôm nay**:\n")
+                suggestedTasks.forEach { s -> sb.append("• $s\n") }
+                autoTaskProposal = GoActionProposal.CreateTask(
+                    title = suggestedTasks.first(),
+                    priority = TaskPriority.MEDIUM,
+                    dueAtMillis = today.atTime(22, 0).atZone(zoneId).toInstant().toEpochMilli()
+                )
+            }
         } else if (overdueTasks.isEmpty()) {
-            sb.append("🎉 Cậu chủ đã xử lý sạch việc cần làm rồi!\n")
+            sb.append("🚀 Hiện danh sách việc đang trống — để không lãng phí thời gian, tôi đã **tự động chọn sẵn ${suggestedTasks.size} nhiệm vụ** hợp nhất với khung giờ này cho cậu chủ:\n\n")
+            suggestedTasks.forEachIndexed { idx, s ->
+                sb.append("${idx + 1}. $s\n")
+            }
+            sb.append("\n👇 Cậu chủ bấm **Lưu & Thực hiện** bên dưới để thêm ngay nhiệm vụ đầu tiên, hoặc chọn nhanh các gợi ý khác:")
+            autoTaskProposal = GoActionProposal.CreateTask(
+                title = suggestedTasks.first(),
+                priority = TaskPriority.HIGH,
+                dueAtMillis = today.atTime(22, 0).atZone(zoneId).toInstant().toEpochMilli()
+            )
         }
 
         if (pendingHabits.isNotEmpty()) {
@@ -322,9 +384,18 @@ object GoAiEngine {
             sb.append("\n\n📱 *Nhắc nhẹ*: Hôm nay cậu chủ đã dùng máy ${snapshot.todayUsageMinutes / 60}g ${snapshot.todayUsageMinutes % 60}p rồi, nhớ cho mắt nghỉ 5 phút nhé!")
         }
 
-        return reply(
-            sb.toString().trim(),
-            quickReplies = listOf("Mục tiêu hôm nay của tôi là gì?", "Tôi đang hơi nản", "Tổng kết hôm nay")
+        return GoChatMessage(
+            id = System.currentTimeMillis(),
+            isUser = false,
+            text = sb.toString().trim(),
+            proposal = autoTaskProposal,
+            navigateTarget = GoNavigationTarget.TASKS,
+            quickReplies = listOf(
+                "Thêm việc: ${suggestedTasks.getOrElse(1) { "Code 1 mini-project" }}",
+                "Thêm việc: ${suggestedTasks.getOrElse(2) { "Đọc bài phân tích startup" }}",
+                "Gợi ý cơ hội khởi nghiệp hôm nay",
+                "Tạo mục tiêu học tập cho tuần tới"
+            )
         )
     }
 
@@ -335,9 +406,33 @@ object GoAiEngine {
     ): GoChatMessage {
         val active = snapshot.goals.filter { it.status != TaskStatus.DONE.name && it.progressPercent < 100 }
         if (active.isEmpty()) {
-            return reply(
-                "🎯 Hiện tại cậu chủ chưa có mục tiêu nào đang mở.\n\nCậu chủ có muốn tôi tạo luôn một **Mục tiêu học tập / khởi nghiệp cho tuần tới** không?",
-                quickReplies = listOf("Tạo mục tiêu học tập cho tuần tới", "Tạo mục tiêu khởi nghiệp tháng này")
+            val startMs = today.atStartOfDay(zoneId).toInstant().toEpochMilli()
+            val endMs = today.plusDays(6).atTime(23, 59).atZone(zoneId).toInstant().toEpochMilli()
+            return GoChatMessage(
+                id = System.currentTimeMillis(),
+                isUser = false,
+                text = "🎯 Hiện cậu chủ chưa có mục tiêu nào đang mở. Để khởi động ngay, tôi gợi ý **3 hướng mục tiêu thực chiến nhất** cho cậu chủ:\n" +
+                    "1. **Xây 1 sản phẩm nhỏ (MVP) giải quyết 1 vấn đề sinh viên** (7 ngày)\n" +
+                    "2. **Nâng cấp thuật toán & tư duy hệ thống CS** (Tuần này)\n" +
+                    "3. **Khảo sát 5 người dùng tiềm năng cho ý tưởng khởi nghiệp**\n\n" +
+                    "👇 Tôi đã tạo sẵn mẫu mục tiêu đầu tiên, cậu chủ bấm **Lưu** là bắt đầu được ngay:",
+                proposal = GoActionProposal.CreateGoal(
+                    title = "Xây dựng MVP ý tưởng khởi nghiệp đầu tiên",
+                    scope = GoalScope.WEEKLY,
+                    startDateMillis = startMs,
+                    endDateMillis = endMs,
+                    steps = listOf(
+                        "Chọn 1 vấn đề thực tế mà sinh viên/bạn bè hay gặp",
+                        "Phác thảo giao diện & luồng chính trong 1 trang giấy",
+                        "Code bản chạy thử đơn giản nhất vào khung giờ 22h",
+                        "Cho 3 người dùng thử và ghi nhận góp ý"
+                    )
+                ),
+                quickReplies = listOf(
+                    "Tạo mục tiêu học tập cho tuần tới",
+                    "Gợi ý cơ hội khởi nghiệp hôm nay",
+                    "Đề xuất 3 việc nên làm ngay"
+                )
             )
         }
 
@@ -347,7 +442,7 @@ object GoAiEngine {
                 GoalScope.DAILY.name -> "Ngày"
                 GoalScope.WEEKLY.name -> "Tuần"
                 GoalScope.MONTHLY.name -> "Tháng"
-                else -> "Năm"
+                else -> "Dài hạn"
             }
             val dueNote = g.endDate?.let { endMs ->
                 val endLocal = Instant.ofEpochMilli(endMs).atZone(zoneId).toLocalDate()
@@ -360,11 +455,49 @@ object GoAiEngine {
             } ?: ""
             sb.append("• **${g.title}** ($scopeLabel · **${g.progressPercent}%**)$dueNote\n")
         }
-        sb.append("\n💡 *Mẹo khởi nghiệp*: Chỉ cần nhích thêm 1 bước nhỏ hôm nay là cậu chủ đã tiến gần mục tiêu hơn rồi!")
-        return reply(
-            sb.toString().trim(),
-            quickReplies = listOf("Tạo mục tiêu học tập cho tuần tới", "Hôm nay tôi phải làm gì?")
+        sb.append("\n💡 *Gợi ý cơ hội*: Cậu chủ có thể tạo thêm mục tiêu tuần để tăng tốc hoặc xem thêm ý tưởng khởi nghiệp mới.")
+        return GoChatMessage(
+            id = System.currentTimeMillis(),
+            isUser = false,
+            text = sb.toString().trim(),
+            navigateTarget = GoNavigationTarget.PLANS_GOALS,
+            quickReplies = listOf(
+                "Tạo mục tiêu học tập cho tuần tới",
+                "Gợi ý cơ hội khởi nghiệp hôm nay",
+                "Hôm nay tôi phải làm gì?"
+            )
         )
+    }
+
+    private fun buildProactiveTaskSuggestions(now: LocalDateTime): List<String> {
+        val isWeekend = now.dayOfWeek == DayOfWeek.SATURDAY || now.dayOfWeek == DayOfWeek.SUNDAY
+        return when {
+            isWeekend -> listOf(
+                "Ghi ra 3 vấn đề thực tế xung quanh để tìm ý tưởng khởi nghiệp",
+                "Phác thảo 1 tính năng MVP nhỏ bằng giấy hoặc Ghi chú",
+                "Đọc 1 case-study về cách sinh viên CS tạo sản phẩm đầu tay"
+            )
+            now.hour in 9..11 -> listOf(
+                "Đọc nhanh 15 phút tài liệu Khoa học máy tính hoặc bài viết công nghệ",
+                "Sắp xếp lại danh sách việc ưu tiên cho chiều & tối nay",
+                "Xem lại 1 ghi chú ý tưởng cũ và bổ sung 1 góc nhìn mới"
+            )
+            now.hour in 21..21 -> listOf(
+                "Đọc nhẹ 1 chương sách khởi nghiệp hoặc tư duy sản phẩm",
+                "Chuẩn bị sẵn 1 đề bài code nhỏ cho giờ vàng 22h",
+                "Kiểm tra lại lịch trình ngày mai trong 3 phút"
+            )
+            now.hour in 22..23 -> listOf(
+                "Code sâu 45 phút cho mini-project hoặc bài tập thuật toán",
+                "Viết bản nháp ý tưởng sản phẩm AI/App vào Quyển vở Ghi chú",
+                "Giải 2 bài toán tư duy hoặc tối ưu 1 đoạn code"
+            )
+            else -> listOf(
+                "Hoàn thành 1 bài học/code thực hành Khoa học máy tính (30 phút)",
+                "Nghiên cứu 1 cơ hội Micro-SaaS hoặc tiện ích nhỏ cho sinh viên",
+                "Ghi chú lại 1 ý tưởng cải tiến app/sản phẩm bạn vừa nghĩ ra"
+            )
+        }
     }
 
     private fun handleCreateGoalIntent(
@@ -647,19 +780,48 @@ object GoAiEngine {
         )
     }
 
-    private fun handleStartupAdvice(snapshot: GoContextSnapshot, now: LocalDateTime): GoChatMessage {
+    private fun handleOpportunitiesAndStartup(
+        snapshot: GoContextSnapshot,
+        now: LocalDateTime,
+        zoneId: ZoneId
+    ): GoChatMessage {
+        val today = now.toLocalDate()
         val isWeekend = now.dayOfWeek == DayOfWeek.SATURDAY || now.dayOfWeek == DayOfWeek.SUNDAY
-        val timing = if (isWeekend) {
-            "Cuối tuần chính là giờ nghiên cứu ý tưởng của cậu chủ rồi! 🔥"
+        val intro = if (isWeekend) {
+            "Cuối tuần chính là giờ nghiên cứu ý tưởng của cậu chủ! 🔥"
         } else {
-            "Với nền tảng Khoa học máy tính, cậu chủ có lợi thế cực lớn khi tự tay dựng được bản mẫu (MVP)!"
+            "Với nền tảng Khoa học máy tính, cậu chủ có lợi thế lớn khi tự tay dựng được sản phẩm chạy thật (MVP)!"
         }
-        return reply(
-            "🚀 $timing\n\n3 bước thực tế nhất để tìm hướng khởi nghiệp ngay từ bây giờ:\n" +
-                "1. **Quan sát sự khó chịu hàng ngày**: Ghi lại 3 điều khiến cậu chủ hoặc bạn bè thấy phiền nhất tuần này.\n" +
-                "2. **Giải bài toán nhỏ cho 10 người trước**: Đừng vội làm app quá to, hãy làm công cụ nhỏ giải đúng 1 nỗi đau.\n" +
-                "3. **Tận dụng khung giờ 22h**: Mỗi tối thử phác thảo 1 ý tưởng vào mục Ghi chú.\n\nCậu chủ có muốn tôi tạo luôn mục tiêu nghiên cứu ý tưởng cho tuần tới không?",
-            quickReplies = listOf("Tạo mục tiêu khởi nghiệp cho tuần tới", "Ghi chú lại: Ý tưởng sản phẩm mới")
+        val startMs = today.atStartOfDay(zoneId).toInstant().toEpochMilli()
+        val endMs = today.plusDays(6).atTime(23, 59).atZone(zoneId).toInstant().toEpochMilli()
+        return GoChatMessage(
+            id = System.currentTimeMillis(),
+            isUser = false,
+            text = "🚀 $intro\n\n🌟 **5 Cơ hội & Hướng đi thực tế cho cậu chủ ngay lúc này**:\n" +
+                "1. **Micro-Tool cho sinh viên**: Tiện ích nhắc lịch thi, chia nhóm, hoặc tóm tắt PDF học tập.\n" +
+                "2. **Automation / AI Agent nhỏ**: Tự động hóa 1 việc lặp đi lặp lại cho chủ shop hoặc freelancer.\n" +
+                "3. **Extension trình duyệt / Plugin**: Giải quyết 1 lỗi khó chịu khi học code hoặc đọc tài liệu.\n" +
+                "4. **Cuộc thi Hackathon / Startup sinh viên**: Tham gia để tìm đồng đội và kiểm chứng ý tưởng nhanh.\n" +
+                "5. **Dự án Open-source / Portfolio thực chiến**: Đẩy sản phẩm thật lên GitHub để tạo uy tín.\n\n" +
+                "👇 Tôi tạo sẵn thẻ mục tiêu **Tìm & kiểm chứng 1 ý tưởng khởi nghiệp trong 7 ngày** cho cậu chủ bấm **Lưu** nhé:",
+            proposal = GoActionProposal.CreateGoal(
+                title = "Kiểm chứng 1 ý tưởng khởi nghiệp CS",
+                scope = GoalScope.WEEKLY,
+                startDateMillis = startMs,
+                endDateMillis = endMs,
+                steps = listOf(
+                    "Liệt kê 3 vấn đề khó chịu nhất xung quanh sinh viên/người dùng",
+                    "Chọn 1 vấn đề giải được bằng phần mềm/AI đơn giản",
+                    "Hỏi ý kiến 5 người xem họ có sẵn sàng dùng thử không",
+                    "Dựng bản thử nghiệm (MVP) đầu tiên vào khung giờ 22h"
+                )
+            ),
+            quickReplies = listOf(
+                "Đề xuất 3 việc nên làm ngay",
+                "Thêm việc: Ghi ra 3 vấn đề thực tế để khởi nghiệp",
+                "Tạo mục tiêu học tập cho tuần tới",
+                "Ghi chú lại: Ý tưởng sản phẩm mới"
+            )
         )
     }
 

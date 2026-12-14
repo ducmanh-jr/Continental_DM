@@ -1,5 +1,13 @@
 package com.dayspace.app.ui.components
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +38,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
@@ -72,6 +82,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.dayspace.app.domain.model.GoActionProposal
 import com.dayspace.app.domain.model.GoChatMessage
+import com.dayspace.app.domain.model.GoNavigationTarget
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import java.time.Instant
@@ -85,6 +96,7 @@ fun GoAiChatSheet(
     onDismiss: () -> Unit,
     onSendMessage: (String) -> Unit,
     onApplyProposal: (messageId: Long, proposal: GoActionProposal) -> Unit,
+    onNavigate: (GoNavigationTarget) -> Unit = {},
     onSaveReplyToNote: (String) -> Unit,
     onClearChat: () -> Unit
 ) {
@@ -94,6 +106,26 @@ fun GoAiChatSheet(
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val accentIndigo = if (isDark) Color(0xFF8B85FF) else Color(0xFF635BFF)
     val softLavender = if (isDark) Color(0xFF252340) else Color(0xFFF1EFFF)
+
+    val avatarBrush = remember(accentIndigo) {
+        Brush.linearGradient(listOf(accentIndigo, Color(0xFF06B6D4)))
+    }
+    val quickStartPrompts = remember {
+        listOf(
+            "Gợi ý cơ hội khởi nghiệp",
+            "Đề xuất việc nên làm ngay",
+            "Hôm nay tôi phải làm gì?",
+            "Mục tiêu hôm nay là gì?",
+            "Tạo mục tiêu học tập tuần tới",
+            "Tạo mục tiêu khởi nghiệp",
+            "Thêm việc ôn thuật toán",
+            "Tạo thói quen đọc sách",
+            "Lịch tuần tới có gì?",
+            "Tuần này tiêu bao nhiêu?",
+            "Tôi đang hơi nản",
+            "Tổng kết hôm nay"
+        )
+    }
 
     LaunchedEffect(messages.size) {
         if (messages.isNotEmpty()) {
@@ -138,11 +170,7 @@ fun GoAiChatSheet(
                         modifier = Modifier
                             .size(38.dp)
                             .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(accentIndigo, Color(0xFF06B6D4))
-                                )
-                            ),
+                            .background(avatarBrush),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
@@ -172,21 +200,13 @@ fun GoAiChatSheet(
 
             HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
 
-            // Quick-start prompt chips
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            // Quick-start prompt chips (LazyRow for zero off-screen composition overhead)
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf(
-                    "Hôm nay tôi phải làm gì?",
-                    "Mục tiêu hôm nay của tôi là gì?",
-                    "Tạo mục tiêu học tập cho tuần tới",
-                    "Lịch hôm nay",
-                    "Tôi đang hơi nản"
-                ).forEach { chip ->
+                items(quickStartPrompts, key = { it }) { chip ->
                     FilterChip(
                         selected = false,
                         onClick = { onSendMessage(chip) },
@@ -204,9 +224,22 @@ fun GoAiChatSheet(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(messages, key = { it.id }) { msg ->
+                items(
+                    items = messages,
+                    key = { it.id },
+                    contentType = { if (it.isUser) "user" else "go" }
+                ) { msg ->
+                    val baseColor = if (msg.isUser) Color.White else DaySpaceTheme.colors.textPrimary
+                    val formattedText = remember(msg.id, msg.text, msg.isUser) {
+                        formatSimpleMarkdown(msg.text, baseColor = baseColor)
+                    }
                     Column(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem(
+                                fadeInSpec = tween(220),
+                                placementSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)
+                            ),
                         horizontalAlignment = if (msg.isUser) Alignment.End else Alignment.Start
                     ) {
                         Surface(
@@ -217,17 +250,18 @@ fun GoAiChatSheet(
                                 bottomEnd = if (msg.isUser) 4.dp else 18.dp
                             ),
                             color = if (msg.isUser) accentIndigo else softLavender,
-                            modifier = Modifier.widthIn(max = 310.dp)
+                            modifier = Modifier
+                                .widthIn(max = 310.dp)
+                                .animateContentSize(
+                                    animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+                                )
                         ) {
                             Column(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
-                                    text = formatSimpleMarkdown(
-                                        msg.text,
-                                        baseColor = if (msg.isUser) Color.White else DaySpaceTheme.colors.textPrimary
-                                    ),
+                                    text = formattedText,
                                     style = MaterialTheme.typography.bodyMedium,
                                     lineHeight = 20.sp
                                 )
@@ -238,8 +272,39 @@ fun GoAiChatSheet(
                                         proposal = msg.proposal,
                                         applied = msg.proposalApplied,
                                         accentIndigo = accentIndigo,
-                                        onApply = { onApplyProposal(msg.id, msg.proposal) }
+                                        onApply = { onApplyProposal(msg.id, msg.proposal) },
+                                        onNavigate = onNavigate
                                     )
+                                }
+
+                                if (msg.navigateTarget != null) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = accentIndigo.copy(alpha = 0.12f),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable { onNavigate(msg.navigateTarget) }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = "Đi tới ${msg.navigateTarget.labelVi}",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = accentIndigo
+                                            )
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                                contentDescription = null,
+                                                tint = accentIndigo,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
                                 }
 
                                 if (!msg.isUser && msg.text.length > 90) {
@@ -365,8 +430,17 @@ private fun GoActionProposalCard(
     proposal: GoActionProposal,
     applied: Boolean,
     accentIndigo: Color,
-    onApply: () -> Unit
+    onApply: () -> Unit,
+    onNavigate: (GoNavigationTarget) -> Unit
 ) {
+    val navTarget = when (proposal) {
+        is GoActionProposal.CreateGoal -> GoNavigationTarget.PLANS_GOALS
+        is GoActionProposal.CreateTask, is GoActionProposal.CompleteTask -> GoNavigationTarget.TASKS
+        is GoActionProposal.CreateHabit, is GoActionProposal.CheckHabitToday -> GoNavigationTarget.PLANS_HABITS
+        is GoActionProposal.CreateEvent -> GoNavigationTarget.PLANS_CALENDAR
+        is GoActionProposal.CreateExpense -> GoNavigationTarget.EXPENSES
+        is GoActionProposal.CreateNote -> GoNavigationTarget.NOTES
+    }
     val zone = ZoneId.systemDefault()
     val dateFmt = DateTimeFormatter.ofPattern("dd/MM")
     Surface(
@@ -449,18 +523,37 @@ private fun GoActionProposalCard(
             }
 
             Spacer(modifier = Modifier.height(2.dp))
-            Button(
-                enabled = !applied,
-                onClick = onApply,
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (applied) {
-                    Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Đã lưu", fontSize = 12.sp)
-                } else {
-                    Text("Lưu & Thực hiện", fontSize = 12.sp)
+                Button(
+                    enabled = !applied,
+                    onClick = onApply,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1.3f)
+                ) {
+                    AnimatedContent(
+                        targetState = applied,
+                        transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(140)) },
+                        label = "applyBtnAnim"
+                    ) { isApplied ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (isApplied) {
+                                Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Đã lưu", fontSize = 12.sp)
+                            } else {
+                                Text("Lưu & Thực hiện", fontSize = 12.sp)
+                            }
+                        }
+                    }
+                }
+                TextButton(
+                    onClick = { onNavigate(navTarget) },
+                    modifier = Modifier.weight(0.9f)
+                ) {
+                    Text("Mở ${navTarget.labelVi}", fontSize = 11.sp, maxLines = 1)
                 }
             }
         }

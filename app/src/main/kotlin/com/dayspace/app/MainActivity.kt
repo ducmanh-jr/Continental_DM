@@ -1253,6 +1253,46 @@ private fun DaySpaceUnlockedContent(
             onDismiss = { showGoAiSheet = false },
             onSendMessage = { viewModel.sendGoMessage(it) },
             onApplyProposal = { msgId, proposal -> viewModel.applyGoProposal(msgId, proposal) },
+            onNavigate = { target ->
+                showGoAiSheet = false
+                when (target) {
+                    com.dayspace.app.domain.model.GoNavigationTarget.PLANS_GOALS -> {
+                        plansSubSection = 1
+                        navigateToTab(MainTab.PLANS)
+                    }
+                    com.dayspace.app.domain.model.GoNavigationTarget.PLANS_HABITS -> {
+                        plansSubSection = 2
+                        navigateToTab(MainTab.PLANS)
+                    }
+                    com.dayspace.app.domain.model.GoNavigationTarget.PLANS_CALENDAR -> {
+                        plansSubSection = 0
+                        navigateToTab(MainTab.PLANS)
+                    }
+                    com.dayspace.app.domain.model.GoNavigationTarget.TASKS -> {
+                        viewModel.openFolder(UtilityFolderType.TASKS)
+                        navigateToTab(MainTab.FILES)
+                    }
+                    com.dayspace.app.domain.model.GoNavigationTarget.EXPENSES -> {
+                        viewModel.openFolder(UtilityFolderType.EXPENSES)
+                        navigateToTab(MainTab.FILES)
+                    }
+                    com.dayspace.app.domain.model.GoNavigationTarget.NOTES -> {
+                        viewModel.openFolder(UtilityFolderType.NOTES)
+                        navigateToTab(MainTab.FILES)
+                    }
+                    com.dayspace.app.domain.model.GoNavigationTarget.HOME_2 -> {
+                        viewModel.setActiveHomePage(2)
+                        navigateToTab(MainTab.HOME)
+                    }
+                    com.dayspace.app.domain.model.GoNavigationTarget.SPACE -> {
+                        viewModel.openFolder(null)
+                        navigateToTab(MainTab.FILES)
+                    }
+                    com.dayspace.app.domain.model.GoNavigationTarget.PHOTOS -> {
+                        navigateToTab(MainTab.PHOTOS)
+                    }
+                }
+            },
             onSaveReplyToNote = { content ->
                 val title = content.lines().firstOrNull()?.take(40).orEmpty().ifBlank { "Ghi chú từ Go" }
                 viewModel.saveNote(NoteEntity(title = title, content = content))

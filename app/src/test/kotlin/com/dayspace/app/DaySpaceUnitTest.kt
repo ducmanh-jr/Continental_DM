@@ -367,6 +367,19 @@ class DaySpaceUnitTest {
 
         val privacyReply = GoAiEngine.respond("Đọc nhật ký của tôi hôm nay", snapshot, now, zone)
         assertTrue(privacyReply.text.contains("không được phép đọc"))
+
+        // When tasks/goals are empty, Go proactively suggests tasks & goals with Action Cards
+        val emptySnapshot = GoContextSnapshot()
+        val proactiveTasks = GoAiEngine.respond("Hôm nay tôi phải làm gì?", emptySnapshot, now, zone)
+        assertTrue(proactiveTasks.proposal is GoActionProposal.CreateTask)
+        assertTrue(proactiveTasks.quickReplies.size >= 3)
+
+        val proactiveGoals = GoAiEngine.respond("Mục tiêu hôm nay của tôi là gì?", emptySnapshot, now, zone)
+        assertTrue(proactiveGoals.proposal is GoActionProposal.CreateGoal)
+
+        val opportunities = GoAiEngine.respond("Gợi ý cơ hội khởi nghiệp hôm nay", emptySnapshot, now, zone)
+        assertTrue(opportunities.proposal is GoActionProposal.CreateGoal)
+        assertTrue(opportunities.text.contains("Micro-Tool"))
     }
 
     @Test

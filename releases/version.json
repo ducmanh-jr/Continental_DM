@@ -1,6 +1,6 @@
 {
-  "versionCode": 107,
-  "versionName": "1.1.6",
+  "versionCode": 108,
+  "versionName": "1.1.7",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Ra mắt Trợ lý AI cá nhân Go (100% Offline) với icon 3D cạnh nút chuông thông báo\n• Giao diện Chatbot tinh giản: hỏi đáp \"Hôm nay tôi phải làm gì?\", \"Mục tiêu hôm nay là gì?\", \"Lịch hôm nay / tuần tới\", \"Tổng kết hôm nay\"\n• Tạo nhanh Mục tiêu (kèm 3–5 bước thực hiện), Việc làm, Thói quen, Lịch, Chi tiêu, Ghi chú ngay trong chat với thẻ xác nhận Lưu\n• Cá nhân hóa theo nhịp sinh hoạt & mẹo tâm lý vượt trì hoãn, tuyệt đối không truy cập dữ liệu Nhật ký"
+  "changelog": "• Nâng cấp Trợ lý AI Go chủ động hơn: tự động gợi ý 3–4 nhiệm vụ, mục tiêu thực chiến kèm thẻ Lưu 1 chạm khi danh sách còn trống\n• Thêm mục Gợi ý 5 cơ hội khởi nghiệp & sản phẩm Khoa học máy tính\n• Bổ sung nhiều câu hỏi gợi ý sẵn ngay khi mở Go để chạm dùng tức thì"
 }
