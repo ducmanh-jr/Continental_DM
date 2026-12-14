@@ -1,6 +1,6 @@
 {
-  "versionCode": 119,
-  "versionName": "1.1.18",
+  "versionCode": 120,
+  "versionName": "1.1.19",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Điều chỉnh văn phong Go nhẹ nhàng, thơ mộng như trò chuyện hàng ngày, thêm icon sinh động & ngắt dòng thoáng mắt\n• Làm dịu toàn bộ lời khuyên khi mất phương hướng thành câu chuyện nhẹ nhàng"
+  "changelog": "• Làm mới các câu hỏi gợi ý của Go theo hướng nhẹ nhàng, văn thơ và sáng tạo theo từng khung giờ\n• Thêm chế độ kể chuyện/câu thơ nhẹ lòng và gợi ý sáng tạo đời thường thay vì luôn gợi ý cơ hội"
 }

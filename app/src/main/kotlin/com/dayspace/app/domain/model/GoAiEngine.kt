@@ -178,16 +178,32 @@ object GoAiEngine {
             p.weekendFocus.isNotBlank()
         ) "\n\n🌸 Cuối tuần thong dong lắm, rất hợp để $title dành chừng 30 phút chăm chút cho **${p.weekendFocus}**." else ""
 
+        val greetingReplies = when {
+            isLateNight(hour, p.sleepHour, p.wakeHour) || hour >= 18 -> listOf(
+                "Tổng kết nhẹ ngày hôm nay giúp tôi",
+                "Kể cho tôi một câu chuyện nhỏ trước khi ngủ",
+                "Gửi tôi một câu thơ cho nhẹ lòng",
+                "Chuẩn bị một bước nhỏ cho ngày mai"
+            )
+            hour in 5..11 -> listOf(
+                "Nhịp ngày hôm nay nên trôi thế nào?",
+                "Kể cho tôi một câu chuyện nhỏ đầu ngày",
+                "Hôm nay có ý tưởng sáng tạo nào hay không?",
+                "Nếu lòng hơi chênh vênh thì nên đi đâu?"
+            )
+            else -> listOf(
+                "Chiều nay mình làm gì cho nhẹ nhàng?",
+                "Gửi tôi một câu thơ cho dịu buổi chiều",
+                "Hôm nay có ý tưởng sáng tạo nào hay không?",
+                "Mục tiêu hôm nay đang đi tới đâu rồi?"
+            )
+        }
+
         return GoChatMessage(
             id = System.currentTimeMillis(),
             isUser = false,
             text = "$greetingLine$weekendHint",
-            quickReplies = listOf(
-                "Tôi đang mất phương hướng, nên làm gì?",
-                "Hôm nay tôi phải làm gì?",
-                "Mục tiêu hôm nay của tôi là gì?",
-                "Gợi ý cơ hội phát triển"
-            )
+            quickReplies = greetingReplies
         )
     }
 
@@ -244,8 +260,18 @@ object GoAiEngine {
         }
 
         // 1. Direction Blueprint for someone feeling lost / without direction
-        if (containsAny(lower, "phương hướng", "mông lung", "lạc lối", "không biết làm gì", "bắt đầu từ đâu", "chưa có định hướng")) {
+        if (containsAny(lower, "phương hướng", "mông lung", "lạc lối", "chênh vênh", "không biết làm gì", "bắt đầu từ đâu", "chưa có định hướng")) {
             return handleDirectionBlueprint(snapshot, today, zoneId)
+        }
+
+        // 1a. Poetic story / gentle verse
+        if (containsAny(lower, "câu chuyện", "kể chuyện", "câu thơ", "thơ", "nhẹ lòng")) {
+            return handlePoeticStoryOrQuote(snapshot, now)
+        }
+
+        // 1a2. Creative spark (non-business, playful & imaginative)
+        if (containsAny(lower, "sáng tạo", "thú vị", "làm gì cho vui", "vẽ ý tưởng")) {
+            return handleCreativeSpark(snapshot, now)
         }
 
         // 1b. Focus / Deep Work Challenge ("tập trung", "pomodoro", "15 phút", "25 phút", "thử thách")
@@ -379,13 +405,13 @@ object GoAiEngine {
         return reply(
             "🌷 Câu vừa rồi em chưa hiểu trọn ý của $title lắm.\n\n" +
                 "$title thử chọn nhẹ một trong mấy gợi ý dưới đây để mình trò chuyện tiếp nha:\n\n" +
-                "🧭 **Định hướng**: *\"Tôi đang mất phương hướng, nên làm gì?\"*\n" +
-                "📋 **Việc & Mục tiêu**: *\"Hôm nay tôi phải làm gì?\"*, *\"Tạo mục tiêu học tập tuần tới\"*\n" +
-                "✨ **Cơ hội & Ý tưởng**: *\"Gợi ý cơ hội phát triển\"*",
+                "🌿 **Tâm tình**: *\"Kể cho tôi một câu chuyện nhỏ\"*\n" +
+                "🎨 **Sáng tạo**: *\"Hôm nay có ý tưởng sáng tạo nào hay không?\"*\n" +
+                "📋 **Nhịp ngày**: *\"Nhịp ngày hôm nay nên trôi thế nào?\"*",
             quickReplies = listOf(
-                "Tôi đang mất phương hướng, nên làm gì?",
-                "Hôm nay tôi phải làm gì?",
-                "Gợi ý cơ hội phát triển"
+                "Kể cho tôi một câu chuyện nhỏ",
+                "Hôm nay có ý tưởng sáng tạo nào hay không?",
+                "Nhịp ngày hôm nay nên trôi thế nào?"
             )
         )
     }
@@ -451,9 +477,66 @@ object GoAiEngine {
                 )
             ),
             quickReplies = listOf(
-                "Hôm nay tôi phải làm gì?",
-                "Gợi ý cơ hội phát triển",
-                "Thêm việc: Ghi ra 3 vấn đề thực tế xung quanh"
+                "Kể cho tôi một câu chuyện nhỏ",
+                "Hôm nay có ý tưởng sáng tạo nào hay không?",
+                "Nhịp ngày hôm nay nên trôi thế nào?"
+            )
+        )
+    }
+
+    private fun handlePoeticStoryOrQuote(
+        snapshot: GoContextSnapshot,
+        now: LocalDateTime
+    ): GoChatMessage {
+        val title = snapshot.profile.userTitle.ifBlank { "cậu chủ" }
+        val quote = pickQuote(snapshot)
+        val stories = listOf(
+            "🌧️ Có một người làm vườn già từng nói:\n“Cây không lớn lên nhờ mình kéo ngọn, cây lớn lên nhờ những buổi sớm tưới vừa đủ nước và để đất tự thở.”\n\n🍃 Mình cũng thế thôi $title ạ, có những ngày chẳng cần phải vội nở hoa — chỉ cần giữ cho lòng mình yên và bước từng bước nhỏ là đã đẹp rồi.",
+            "🕯️ Người thợ gốm mỗi lần nặn một chiếc bình đều xoay bàn quay thật chậm.\nVì chỉ cần vội một nhịp tay, đất sẽ nghiêng; còn điềm tĩnh giữ nhịp, hình hài tự khắc tròn đầy.\n\n🌸 Hôm nay của $title cũng vậy, cứ thong thả mà làm từng chút một nhé.",
+            "🌊 Sóng ngoài khơi có lúc xô cao, có lúc chỉ lăn tăn chạm bờ cát.\nNhưng biển chưa bao giờ tự trách mình vì những khoảng lặng.\n\n🌿 Nếu hôm nay $title thấy lòng hơi chùng xuống, cứ coi đó là một nhịp nghỉ dịu dàng giữa bản nhạc dài nha."
+        )
+        val seed = (now.dayOfYear + now.hour + (System.currentTimeMillis() / 1000L).toInt())
+        val story = stories[seed.mod(stories.size)]
+        return reply(
+            "$story\n\n✨ *“${quote.text}”* — ${quote.author}",
+            quickReplies = listOf(
+                "Hôm nay có ý tưởng sáng tạo nào hay không?",
+                "Nhịp ngày hôm nay nên trôi thế nào?",
+                "Ghi chú lại: Điều làm mình mỉm cười hôm nay"
+            )
+        )
+    }
+
+    private fun handleCreativeSpark(
+        snapshot: GoContextSnapshot,
+        now: LocalDateTime
+    ): GoChatMessage {
+        val p = snapshot.profile
+        val title = p.userTitle.ifBlank { "cậu chủ" }
+        val fieldHint = p.focusField.ifBlank { "công nghệ" }
+        val sparks = listOf(
+            "🎨 **Vẽ một khung cảnh bằng 3 câu ngắn**:\nMở Ghi chú và tả lại khoảnh khắc đẹp nhất $title thấy từ sáng tới giờ — sau này đọc lại sẽ thấy lòng ấm lắm.",
+            "🧩 **Nghĩ một món đồ chơi nhỏ từ $fieldHint**:\nVí dụ một trang web chỉ làm đúng 1 việc dễ thương: đếm ngược tới cuối tuần hoặc phát tiếng mưa rơi khi học.",
+            "📷 **Săn 1 góc ánh sáng lạ**:\nDành 5 phút chụp lại một góc nắng, ly nước hay hàng cây bên cửa sổ rồi cất vào Bộ sưu tập.",
+            "✍️ **Viết một bức thư cho chính mình sau 30 ngày**:\nChỉ 4–5 dòng nhắn nhủ nhẹ nhàng, không áp lực, như kể chuyện cho một người bạn thân."
+        )
+        val seed = (now.dayOfYear + now.hour + (System.currentTimeMillis() / 1000L).toInt())
+        val picked = sparks[seed.mod(sparks.size)]
+        val pickedTitle = picked.substringAfter("**").substringBefore("**").ifBlank { "Thử nghiệm sáng tạo nhỏ" }
+        return GoChatMessage(
+            id = System.currentTimeMillis(),
+            isUser = false,
+            text = "✨ Hôm nay mình thử đổi gió một chút với một ý tưởng sáng tạo thật nhẹ nha $title:\n\n$picked\n\n🌸 Nếu thấy vui, $title có thể lưu thành một việc nhỏ để thử trong ngày nhé:",
+            proposal = GoActionProposal.CreateTask(
+                title = pickedTitle,
+                priority = TaskPriority.LOW,
+                dueAtMillis = now.toLocalDate().atTime(p.peakHour.coerceIn(0, 23), 0)
+                    .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+            ),
+            quickReplies = listOf(
+                "Kể cho tôi một câu chuyện nhỏ",
+                "Hôm nay có ý tưởng sáng tạo nào hay không?",
+                "Nhịp ngày hôm nay nên trôi thế nào?"
             )
         )
     }
@@ -568,8 +651,8 @@ object GoAiEngine {
             navigateTarget = GoNavigationTarget.TASKS,
             quickReplies = listOf(
                 "Thêm việc: ${suggestedTasks.getOrElse(1) { "Thực hành 30 phút" }}",
-                "Tôi đang mất phương hướng, nên làm gì?",
-                "Tạo mục tiêu học tập cho tuần tới"
+                "Kể cho tôi một câu chuyện nhỏ",
+                "Hôm nay có ý tưởng sáng tạo nào hay không?"
             )
         )
     }
@@ -608,9 +691,9 @@ object GoAiEngine {
                     )
                 ),
                 quickReplies = listOf(
-                    "Tôi đang mất phương hướng, nên làm gì?",
-                    "Tạo mục tiêu học tập cho tuần tới",
-                    "Gợi ý cơ hội phát triển"
+                    "Kể cho tôi một câu chuyện nhỏ",
+                    "Hôm nay có ý tưởng sáng tạo nào hay không?",
+                    "Tạo mục tiêu học tập cho tuần tới"
                 )
             )
         }
