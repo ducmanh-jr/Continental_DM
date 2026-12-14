@@ -1196,7 +1196,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
 
     fun applyGoProposal(messageId: Long, proposal: GoActionProposal) {
         when (proposal) {
-            is GoActionProposal.GoalQuiz, is GoActionProposal.HabitQuiz, is GoActionProposal.StartupIdeaRoulette -> Unit
+            is GoActionProposal.GoalQuiz, is GoActionProposal.HabitQuiz, is GoActionProposal.StartupIdeaRoulette,
+            is GoActionProposal.MoodCheckInQuiz, is GoActionProposal.DailyRitualQuiz -> Unit
             is GoActionProposal.FocusChallenge -> {
                 startFocusSession(
                     task = TaskEntity(title = proposal.suggestedTitle),

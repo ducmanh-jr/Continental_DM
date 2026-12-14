@@ -296,6 +296,19 @@ private fun GoChatMessageItem(
                         accentIndigo = accentIndigo,
                         onCreateGoal = { created -> onApplyProposal(msg.id, created) }
                     )
+                    is GoActionProposal.MoodCheckInQuiz -> MoodCheckInQuizCard(
+                        userTitle = prop.userTitle,
+                        applied = msg.proposalApplied,
+                        accentIndigo = accentIndigo,
+                        onSaveMoodNote = { note -> onApplyProposal(msg.id, note) }
+                    )
+                    is GoActionProposal.DailyRitualQuiz -> DailyRitualQuizCard(
+                        isEvening = prop.isEvening,
+                        applied = msg.proposalApplied,
+                        accentIndigo = accentIndigo,
+                        onCreateHabit = { habit -> onApplyProposal(msg.id, habit) },
+                        onNavigate = { onNavigate(GoNavigationTarget.PLANS_HABITS) }
+                    )
                     null -> Unit
                     else -> GoActionProposalCard(
                         proposal = prop,
@@ -1161,6 +1174,157 @@ private fun GoProfileEditorDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Hủy") } }
     )
+}
+
+@Composable
+private fun MoodCheckInQuizCard(
+    userTitle: String,
+    applied: Boolean,
+    accentIndigo: Color,
+    onSaveMoodNote: (GoActionProposal.CreateNote) -> Unit
+) {
+    val moods = listOf(
+        "A" to ("Tràn đầy năng lượng" to "☀️ Tràn đầy năng lượng & hứng khởi"),
+        "B" to ("Bình yên nhẹ nhàng" to "🍃 Bình yên, nhẹ nhàng vừa đủ"),
+        "C" to ("Hơi mệt một chút" to "🌤️ Hơi mệt hoặc chùng nhịp một chút"),
+        "D" to ("Cần chậm lại nghỉ ngơi" to "🌧️ Căng thẳng, muốn chậm lại nghỉ ngơi")
+    )
+    var selectedBadge by remember { mutableStateOf<String?>(null) }
+
+    val adviceText = when (selectedBadge) {
+        "A" -> "✨ Tuyệt quá $userTitle! Năng lượng đang lên cao thế này, rất hợp để bắt tay vào một việc sáng tạo hoặc học sâu 25 phút đấy."
+        "B" -> "🌿 Nhịp bình yên thế này là đẹp nhất rồi. Mình cứ thong thả làm từng việc nhỏ, chẳng cần vội vàng gì đâu $userTitle nhé."
+        "C" -> "☕ Tầm này $userTitle đứng dậy uống một ngụm nước mát, thả lỏng vai gáy 3 phút rồi hẵng làm tiếp nhẹ nhàng nha."
+        "D" -> "🕯️ Hôm nay $userTitle vất vả rồi. Cho phép mình buông bớt việc, nghe một bản nhạc êm hoặc chợp mắt một lát cho lại sức nhé."
+        else -> null
+    }
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, accentIndigo.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("🌤️ Nhịp năng lượng hiện tại của $userTitle?", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+            moods.forEach { (badge, pair) ->
+                val (_, label) = pair
+                QuizOptionRow(
+                    badge = badge,
+                    label = label,
+                    selected = selectedBadge == badge,
+                    enabled = !applied,
+                    accentColor = accentIndigo,
+                    onClick = { selectedBadge = badge }
+                )
+            }
+            if (adviceText != null) {
+                Text(
+                    text = adviceText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+                val pickedTitle = moods.firstOrNull { it.first == selectedBadge }?.second?.first ?: "Cảm nhận hôm nay"
+                Button(
+                    enabled = !applied,
+                    onClick = {
+                        onSaveMoodNote(
+                            GoActionProposal.CreateNote(
+                                title = "Nhịp năng lượng · $pickedTitle",
+                                content = "$pickedTitle\n\n$adviceText"
+                            )
+                        )
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (applied) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Đã cất vào Ghi chú!", fontSize = 11.sp)
+                    } else {
+                        Text("Lưu cảm nhận vào Ghi chú", fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DailyRitualQuizCard(
+    isEvening: Boolean,
+    applied: Boolean,
+    accentIndigo: Color,
+    onCreateHabit: (GoActionProposal.CreateHabit) -> Unit,
+    onNavigate: () -> Unit
+) {
+    val rituals = if (isEvening) {
+        listOf(
+            "A" to ("Tắt màn hình trước 22h30" to "🌙 Tắt màn hình trước 22h30 & nghỉ mắt"),
+            "B" to ("Đọc 10 trang sách trước khi ngủ" to "📖 Đọc 10 trang sách giấy dịu mắt"),
+            "C" to ("Uống nước ấm & nghe nhạc êm" to "🍵 Uống ngụm nước ấm & nghe nhạc nhẹ"),
+            "D" to ("Viết 3 điều biết ơn trong ngày" to "🕯️ Ghi lại 3 điều nhẹ lòng cuối ngày")
+        )
+    } else {
+        listOf(
+            "A" to ("Uống nước ấm & đọc tin sáng" to "☀️ Uống nước ấm & đọc 1 bài viết hay"),
+            "B" to ("45 phút học sâu không chạm máy" to "💻 45 phút học sâu buổi sáng"),
+            "C" to ("Đi bộ nhẹ nhàng 20 phút" to "🚶 Đi bộ hít thở không khí 20 phút"),
+            "D" to ("Dọn gọn bàn học trước khi làm" to "🌿 Dọn gọn góc làm việc 5 phút")
+        )
+    }
+    var selectedBadge by remember { mutableStateOf("A") }
+    val selectedTitle = rituals.firstOrNull { it.first == selectedBadge }?.second?.first ?: rituals.first().second.first
+
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, accentIndigo.copy(alpha = 0.30f), RoundedCornerShape(14.dp))
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = if (isEvening) "🕯️ Chọn 1 nghi thức buổi tối thật êm:" else "☀️ Chọn 1 nghi thức mở đầu ngày mới:",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            rituals.forEach { (badge, pair) ->
+                QuizOptionRow(
+                    badge = badge,
+                    label = pair.second,
+                    selected = selectedBadge == badge,
+                    enabled = !applied,
+                    accentColor = accentIndigo,
+                    onClick = { selectedBadge = badge }
+                )
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = !applied,
+                    onClick = {
+                        onCreateHabit(GoActionProposal.CreateHabit(title = selectedTitle, chartScope = "MONTH"))
+                    },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1.3f)
+                ) {
+                    if (applied) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Đã tạo thành công!", fontSize = 11.sp)
+                    } else {
+                        Text("Tạo Thói quen", fontSize = 12.sp)
+                    }
+                }
+                TextButton(onClick = onNavigate, modifier = Modifier.weight(0.9f)) {
+                    Text("Mở Thói quen", fontSize = 11.sp, maxLines = 1)
+                }
+            }
+        }
+    }
 }
 
 private fun formatSimpleMarkdown(text: String, baseColor: Color): AnnotatedString {

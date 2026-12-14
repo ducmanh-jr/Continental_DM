@@ -59,6 +59,12 @@ sealed interface GoActionProposal {
     data class StartupIdeaRoulette(
         val seedIndex: Int = 0
     ) : GoActionProposal
+    data class MoodCheckInQuiz(
+        val userTitle: String = "cậu chủ"
+    ) : GoActionProposal
+    data class DailyRitualQuiz(
+        val isEvening: Boolean = false
+    ) : GoActionProposal
     data class CreateGoal(
         val title: String,
         val scope: GoalScope,
@@ -180,22 +186,22 @@ object GoAiEngine {
 
         val greetingReplies = when {
             isLateNight(hour, p.sleepHour, p.wakeHour) || hour >= 18 -> listOf(
-                "Tổng kết nhẹ ngày hôm nay giúp tôi",
-                "Kể cho tôi một câu chuyện nhỏ trước khi ngủ",
-                "Gửi tôi một câu thơ cho nhẹ lòng",
-                "Chuẩn bị một bước nhỏ cho ngày mai"
+                "🕯️ Thiết kế nghi thức sống chậm",
+                "🌱 Tạo thói quen mới mỗi ngày",
+                "🌸 Kể cho tôi một câu chuyện nhỏ",
+                "📋 Tổng kết nhẹ ngày hôm nay"
             )
             hour in 5..11 -> listOf(
-                "Nhịp ngày hôm nay nên trôi thế nào?",
-                "Kể cho tôi một câu chuyện nhỏ đầu ngày",
-                "Hôm nay có ý tưởng sáng tạo nào hay không?",
-                "Nếu lòng hơi chênh vênh thì nên đi đâu?"
+                "🎯 Tạo mục tiêu mới",
+                "🌱 Tạo thói quen mới mỗi ngày",
+                "🌤️ Kiểm tra năng lượng hôm nay",
+                "🌸 Kể cho tôi một câu chuyện nhỏ"
             )
             else -> listOf(
-                "Chiều nay mình làm gì cho nhẹ nhàng?",
-                "Gửi tôi một câu thơ cho dịu buổi chiều",
-                "Hôm nay có ý tưởng sáng tạo nào hay không?",
-                "Mục tiêu hôm nay đang đi tới đâu rồi?"
+                "🎯 Tạo mục tiêu mới",
+                "🎨 Ý tưởng sáng tạo hôm nay",
+                "🌤️ Kiểm tra năng lượng hôm nay",
+                "🌸 Gửi tôi một câu thơ cho dịu buổi chiều"
             )
         }
 
@@ -272,6 +278,36 @@ object GoAiEngine {
         // 1a2. Creative spark (non-business, playful & imaginative)
         if (containsAny(lower, "sáng tạo", "thú vị", "làm gì cho vui", "vẽ ý tưởng")) {
             return handleCreativeSpark(snapshot, now)
+        }
+
+        // 1a3. Mood & Energy Check-in Quiz (4-row A/B/C/D)
+        if (containsAny(lower, "tâm trạng", "năng lượng", "hôm nay thế nào", "cảm thấy", "kiểm tra năng lượng")) {
+            return GoChatMessage(
+                id = System.currentTimeMillis(),
+                isUser = false,
+                text = "🌤️ Này $title ơi, hôm nay bên trong lòng $title đang ở trạng thái nào?\n\nChọn nhẹ một đáp án A/B/C/D ở dưới để em gợi ý nhịp phù hợp nhất cho $title nha:",
+                proposal = GoActionProposal.MoodCheckInQuiz(userTitle = title),
+                quickReplies = listOf(
+                    "🎯 Tạo mục tiêu mới",
+                    "🌱 Tạo thói quen mới mỗi ngày",
+                    "🌸 Kể cho tôi một câu chuyện nhỏ"
+                )
+            )
+        }
+
+        // 1a4. Daily Slow-Living Ritual Quiz (4-row A/B/C/D -> creates Habit)
+        if (containsAny(lower, "nghi thức", "sống chậm", "tạo nhịp sống")) {
+            val isEve = now.hour >= 18 || isLateNight(now.hour, snapshot.profile.sleepHour, snapshot.profile.wakeHour)
+            return GoChatMessage(
+                id = System.currentTimeMillis(),
+                isUser = false,
+                text = "🕯️ Một ngày đẹp thường bắt đầu hoặc khép lại bằng một nghi thức thật dịu dàng.\n\n$title chọn một nhịp nhỏ bên dưới để em lưu thành **Thói quen** đồng hành nhé:",
+                proposal = GoActionProposal.DailyRitualQuiz(isEvening = isEve),
+                quickReplies = listOf(
+                    "🎯 Tạo mục tiêu mới",
+                    "🌤️ Kiểm tra năng lượng hôm nay"
+                )
+            )
         }
 
         // 1b. Focus / Deep Work Challenge ("tập trung", "pomodoro", "15 phút", "25 phút", "thử thách")
