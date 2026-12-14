@@ -1,5 +1,8 @@
 package com.dayspace.app.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -63,11 +67,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.AnnotatedString
@@ -119,6 +125,7 @@ fun GoAiChatSheet(
 
     LaunchedEffect(messages.size) {
         if (messages.size > 1) {
+            withFrameNanos { }
             listState.animateScrollToItem(messages.lastIndex)
         }
     }
@@ -205,7 +212,11 @@ fun GoAiChatSheet(
                         onApplyProposal = onApplyProposal,
                         onStartFocusMinutes = onStartFocusMinutes,
                         onNavigate = onNavigate,
-                        onSaveReplyToNote = onSaveReplyToNote
+                        onSaveReplyToNote = onSaveReplyToNote,
+                        modifier = Modifier.animateItem(
+                            fadeInSpec = tween(180, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+                            placementSpec = tween(220, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
+                        )
                     )
                 }
             }
@@ -240,14 +251,39 @@ private fun GoChatMessageItem(
     onApplyProposal: (messageId: Long, proposal: GoActionProposal) -> Unit,
     onStartFocusMinutes: (title: String, minutes: Int) -> Unit,
     onNavigate: (GoNavigationTarget) -> Unit,
-    onSaveReplyToNote: (String) -> Unit
+    onSaveReplyToNote: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val reduceMotion = LocalReduceMotion.current
     val baseColor = if (msg.isUser) Color.White else DaySpaceTheme.colors.textPrimary
     val formattedText = remember(msg.id, msg.text, msg.isUser) {
         formatSimpleMarkdown(msg.text, baseColor = baseColor)
     }
+    val enterProgress = remember(msg.id) {
+        Animatable(if (isLatest && !reduceMotion) 0f else 1f)
+    }
+    LaunchedEffect(msg.id) {
+        if (enterProgress.value < 1f) {
+            enterProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(
+                    durationMillis = if (msg.isUser) 170 else 230,
+                    easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                )
+            )
+        }
+    }
     Column(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                val p = enterProgress.value
+                alpha = p
+                translationY = (1f - p) * (if (msg.isUser) 18f else 26f)
+                val s = if (msg.isUser) 1f else 0.965f + (0.035f * p)
+                scaleX = s
+                scaleY = s
+            },
         horizontalAlignment = if (msg.isUser) Alignment.End else Alignment.Start
     ) {
         Surface(
@@ -319,7 +355,7 @@ private fun GoChatMessageItem(
                     )
                 }
 
-                if (msg.navigateTarget != null) {
+                if (msg.navigateTarget != null && msg.proposal == null) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = accentIndigo.copy(alpha = 0.12f),
@@ -356,7 +392,8 @@ private fun GoChatMessageItem(
                     ) {
                         TextButton(
                             onClick = { onSaveReplyToNote(msg.text) },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            modifier = Modifier.heightIn(min = 28.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.BookmarkAdd,
@@ -375,24 +412,24 @@ private fun GoChatMessageItem(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp),
+                    .padding(top = 6.dp),
                 horizontalAlignment = Alignment.Start,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 msg.quickReplies.forEach { reply ->
                     Surface(
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(12.dp),
                         color = Color.Transparent,
                         modifier = Modifier
-                            .border(1.dp, accentIndigo.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
-                            .clip(RoundedCornerShape(14.dp))
+                            .border(1.dp, accentIndigo.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable { onSendMessage(reply) }
                     ) {
                         Text(
                             text = reply,
                             style = MaterialTheme.typography.labelSmall,
                             color = accentIndigo,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                         )
                     }
                 }
@@ -550,25 +587,28 @@ private fun GoActionProposalCard(
 
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Button(
                     enabled = !applied,
                     onClick = onApply,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1.3f)
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                    modifier = Modifier.heightIn(min = 32.dp)
                 ) {
                     if (applied) {
-                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Đã lưu", fontSize = 12.sp)
+                        Text("Đã lưu", fontSize = 11.sp)
                     } else {
-                        Text("Lưu & Thực hiện", fontSize = 12.sp)
+                        Text("Lưu & Thực hiện", fontSize = 11.sp)
                     }
                 }
                 TextButton(
                     onClick = { onNavigate(navTarget) },
-                    modifier = Modifier.weight(0.9f)
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.heightIn(min = 32.dp)
                 ) {
                     Text("Mở ${navTarget.labelVi}", fontSize = 11.sp, maxLines = 1)
                 }
@@ -787,7 +827,11 @@ private fun GoalQuizProposalCard(
             }
 
             if (stepIndex == 2 || applied) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Button(
                         enabled = !applied,
                         onClick = {
@@ -832,18 +876,23 @@ private fun GoalQuizProposalCard(
                                 )
                             )
                         },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1.3f)
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                        modifier = Modifier.heightIn(min = 32.dp)
                     ) {
                         if (applied) {
-                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Đã tạo thành công!", fontSize = 11.sp)
                         } else {
-                            Text("Tạo Mục tiêu", fontSize = 12.sp)
+                            Text("Tạo Mục tiêu", fontSize = 11.sp)
                         }
                     }
-                    TextButton(onClick = onNavigate, modifier = Modifier.weight(0.9f)) {
+                    TextButton(
+                        onClick = onNavigate,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.heightIn(min = 32.dp)
+                    ) {
                         Text("Mở Mục tiêu", fontSize = 11.sp, maxLines = 1)
                     }
                 }
@@ -967,7 +1016,11 @@ private fun HabitQuizProposalCard(
             }
 
             if (stepIndex == 1 || applied) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Button(
                         enabled = !applied,
                         onClick = {
@@ -978,18 +1031,23 @@ private fun HabitQuizProposalCard(
                                 )
                             )
                         },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1.3f)
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                        modifier = Modifier.heightIn(min = 32.dp)
                     ) {
                         if (applied) {
-                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(14.dp))
                             Spacer(modifier = Modifier.width(4.dp))
                             Text("Đã tạo thành công!", fontSize = 11.sp)
                         } else {
-                            Text("Tạo Thói quen", fontSize = 12.sp)
+                            Text("Tạo Thói quen", fontSize = 11.sp)
                         }
                     }
-                    TextButton(onClick = onNavigate, modifier = Modifier.weight(0.9f)) {
+                    TextButton(
+                        onClick = onNavigate,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                        modifier = Modifier.heightIn(min = 32.dp)
+                    ) {
                         Text("Mở Thói quen", fontSize = 11.sp, maxLines = 1)
                     }
                 }
@@ -1033,12 +1091,13 @@ private fun FocusChallengeProposalCard(
             }
             Button(
                 onClick = { onStartFocus(focusTitle.trim().ifBlank { suggestedTitle }, minutes) },
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(8.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                modifier = Modifier.heightIn(min = 32.dp)
             ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Bắt đầu $minutes phút ngay", fontSize = 12.sp)
+                Text("Bắt đầu $minutes phút", fontSize = 11.sp)
             }
         }
     }
@@ -1071,12 +1130,17 @@ private fun StartupIdeaRouletteCard(
             Text(ideaTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Text("Đối tượng: $targetUser", style = MaterialTheme.typography.labelSmall, color = accentIndigo)
             Text("MVP gợi ý: $mvp", style = MaterialTheme.typography.bodySmall, color = DaySpaceTheme.colors.textSecondary)
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 OutlinedButton(
                     enabled = !applied,
                     onClick = { idx = (idx + 1).mod(ideas.size) },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f)
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+                    modifier = Modifier.heightIn(min = 32.dp)
                 ) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
@@ -1102,8 +1166,9 @@ private fun StartupIdeaRouletteCard(
                             )
                         )
                     },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1.2f)
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                    modifier = Modifier.heightIn(min = 32.dp)
                 ) {
                     Text(if (applied) "✓ Đã tạo" else "Tạo Mục tiêu", fontSize = 11.sp)
                 }
@@ -1237,15 +1302,16 @@ private fun MoodCheckInQuizCard(
                             )
                         )
                     },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                    modifier = Modifier.heightIn(min = 32.dp)
                 ) {
                     if (applied) {
-                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Đã cất vào Ghi chú!", fontSize = 11.sp)
                     } else {
-                        Text("Lưu cảm nhận vào Ghi chú", fontSize = 12.sp)
+                        Text("Lưu cảm nhận vào Ghi chú", fontSize = 11.sp)
                     }
                 }
             }
@@ -1302,24 +1368,33 @@ private fun DailyRitualQuizCard(
                     onClick = { selectedBadge = badge }
                 )
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Button(
                     enabled = !applied,
                     onClick = {
                         onCreateHabit(GoActionProposal.CreateHabit(title = selectedTitle, chartScope = "MONTH"))
                     },
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1.3f)
+                    shape = RoundedCornerShape(8.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                    modifier = Modifier.heightIn(min = 32.dp)
                 ) {
                     if (applied) {
-                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(14.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Đã tạo thành công!", fontSize = 11.sp)
                     } else {
-                        Text("Tạo Thói quen", fontSize = 12.sp)
+                        Text("Tạo Thói quen", fontSize = 11.sp)
                     }
                 }
-                TextButton(onClick = onNavigate, modifier = Modifier.weight(0.9f)) {
+                TextButton(
+                    onClick = onNavigate,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    modifier = Modifier.heightIn(min = 32.dp)
+                ) {
                     Text("Mở Thói quen", fontSize = 11.sp, maxLines = 1)
                 }
             }

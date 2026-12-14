@@ -1183,15 +1183,23 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun sendGoMessage(rawQuery: String) {
         val clean = rawQuery.trim()
         if (clean.isEmpty()) return
+        val baseId = maxOf(
+            System.currentTimeMillis(),
+            (_goChatMessages.value.lastOrNull()?.id ?: 0L) + 1L
+        )
         val userMsg = GoChatMessage(
-            id = System.currentTimeMillis(),
+            id = baseId,
             isUser = true,
             text = clean
         )
-        val replyMsg = GoAiEngine.respond(clean, buildGoSnapshot()).copy(
-            id = System.currentTimeMillis() + 1L
-        )
-        _goChatMessages.value = _goChatMessages.value + userMsg + replyMsg
+        _goChatMessages.value = _goChatMessages.value + userMsg
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(95L)
+            val replyMsg = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                GoAiEngine.respond(clean, buildGoSnapshot()).copy(id = baseId + 1L)
+            }
+            _goChatMessages.value = _goChatMessages.value + replyMsg
+        }
     }
 
     fun applyGoProposal(messageId: Long, proposal: GoActionProposal) {

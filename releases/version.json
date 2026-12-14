@@ -1,6 +1,6 @@
 {
-  "versionCode": 122,
-  "versionName": "1.1.21",
+  "versionCode": 123,
+  "versionName": "1.1.22",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Bổ sung câu hỏi gợi ý Tạo mục tiêu & Tạo thói quen ngay trên màn hình chào của Go\n• Thêm 2 thẻ trắc nghiệm 4 đáp án A/B/C/D mới: Kiểm tra năng lượng/tâm trạng và Thiết kế nghi thức sống chậm"
+  "changelog": "• Làm mượt hiệu ứng xuất hiện tin nhắn & câu trả lời của Go (trượt nhẹ, hiện dần trên GPU + tách nhịp 95ms, cuộn sau khi đo layout)"
 }
