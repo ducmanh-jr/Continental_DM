@@ -362,10 +362,8 @@ private fun GoAiTopBarButton(
     onClick: () -> Unit
 ) {
     val accentIndigo = Color(0xFF635BFF)
-    val accentCyan = Color(0xFF06B6D4)
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
-    val spinY = remember { Animatable(0f) }
     val scale = remember { Animatable(1f) }
 
     Box(contentAlignment = Alignment.Center) {
@@ -373,10 +371,8 @@ private fun GoAiTopBarButton(
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 scope.launch {
-                    spinY.snapTo(0f)
-                    scale.snapTo(0.86f)
-                    launch { spinY.animateTo(360f, tween(480, easing = FastOutSlowInEasing)) }
-                    launch { scale.animateTo(1f, DaySpaceMotionSpecs.BouncySpring) }
+                    scale.snapTo(0.85f)
+                    scale.animateTo(1f, tween(160, easing = FastOutSlowInEasing))
                 }
                 onClick()
             },
@@ -386,10 +382,8 @@ private fun GoAiTopBarButton(
                 modifier = Modifier
                     .size(28.dp)
                     .graphicsLayer {
-                        rotationY = spinY.value
                         scaleX = scale.value
                         scaleY = scale.value
-                        cameraDistance = 8f * density
                     },
                 contentAlignment = Alignment.Center
             ) {
