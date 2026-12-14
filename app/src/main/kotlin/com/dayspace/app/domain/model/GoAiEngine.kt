@@ -148,29 +148,35 @@ object GoAiEngine {
 
         val greetingLine = when {
             isLateNight(hour, p.sleepHour, p.wakeHour) ->
-                "Khuya rồi đó $title, đèn đêm cũng dịu xuống rồi. $title uống một ngụm nước ấm, buông màn hình sớm để giấc ngủ được sâu và êm nhé.\n" +
-                    "Nếu trong lòng vẫn còn vương vài đầu việc cho ngày mai, cứ nhắn nhẹ để em ghi lại giúp $title trước khi chợp mắt."
+                "🌙 Khuya rồi đó $title ơi, phố cũng đã lên đèn dịu lại rồi.\n\n" +
+                    "☕ $title uống một ngụm nước ấm, buông màn hình sớm để giấc ngủ ghé qua thật êm nhé.\n" +
+                    "🍃 Nếu còn điều gì vương trong suy nghĩ, cứ nhắn nhẹ để em cất giúp $title trước khi chợp mắt."
             hour == p.lowEnergyHour || hour == p.lowEnergyHour + 1 ->
-                "Chào $title, tầm ${p.lowEnergyHour}h thường hơi chùng nhịp một chút. $title đứng dậy thả lỏng vai gáy và uống thêm chút nước cho tỉnh táo nhé.\n" +
-                    "Giờ này mình không cần vội, $title có thể đọc lướt một bài viết ngắn chừng 10 phút hoặc thu gọn một việc nhỏ cho nhẹ lòng."
+                "🌤️ Chào $title nè, tầm ${p.lowEnergyHour}h nhịp ngày thường trôi chậm lại một chút.\n\n" +
+                    "💧 $title đứng dậy vươn vai, nhấp thêm ngụm nước mát cho dễ chịu nhé.\n" +
+                    "📖 Giờ này mình không cần vội đâu, $title đọc lướt một bài viết ngắn hoặc thu gọn một việc nhỏ cho nhẹ lòng thôi."
             hour == p.peakHour || hour == p.peakHour + 1 ->
-                "Chào $title, đã sang khung giờ vàng ${p.peakHour}h rồi đấy. Lúc này tâm trí đang trong trẻo nhất, rất hợp để $title dồn tâm sức cho việc quan trọng nhất trong ngày.\n" +
-                    "Nếu chưa chọn được điểm bắt đầu, $title thử mở một phiên tập trung 25 phút cho dự án chính hoặc bốc một bài toán thực tế cùng em nhé."
+                "✨ Chào $title, giờ vàng ${p.peakHour}h ghé tới rồi nè — tâm trí lúc này trong trẻo và nhẹ nhàng nhất.\n\n" +
+                    "🌱 Nếu chưa biết mở đầu từ đâu, $title thử dành 25 phút thật êm cho dự án chính hoặc nhặt một ý tưởng nhỏ cùng em nhé."
             hour in 5..11 ->
-                "Chào buổi sáng $title, sáng nay $title đã dùng bữa và uống đủ nước chưa? Lúc thảnh thơi một chút, $title có thể đọc qua một bài báo công nghệ hay câu chuyện khởi nghiệp mới để thêm góc nhìn.\n" +
-                    "Khi đã sẵn sàng, mình cùng chọn lấy một việc trọng tâm nhất để hoàn thành êm đẹp trong sáng nay nhé."
+                "☀️ Chào buổi sáng $title!\n\n" +
+                    "🥐 Sáng nay $title đã ăn sáng và uống chút nước ấm chưa?\n" +
+                    "📰 Lúc thảnh thơi bên ly trà, $title đọc qua một bài báo công nghệ hay câu chuyện khởi nghiệp mới cho thêm cảm hứng nhé.\n\n" +
+                    "🌿 Xong xuôi mình cùng chọn một việc vừa sức để mở đầu ngày mới thật nhẹ nhàng."
             hour in 12..17 ->
-                "Chào buổi chiều $title, trưa nay $title có kịp chợp mắt nghỉ một lát cho đỡ mệt không? Nhớ uống thêm chút nước để giữ nhịp tỉnh táo nhé.\n" +
-                    "Chiều nay $title có thể rà nhẹ lại những việc sắp đến hạn, xử lý một đầu việc vừa sức hoặc đọc tầm 15 phút tài liệu chuyên môn."
+                "🍃 Chào buổi chiều $title!\n\n" +
+                    "💧 Trưa nay $title có kịp chợp mắt một lát cho đỡ mỏi không? Nhớ uống thêm nước nhé.\n" +
+                    "📝 Chiều nay mình thong thả rà lại vài việc sắp đến hạn, hoặc đọc thêm 15 phút tài liệu mới cho vui."
             else ->
-                "Chào buổi tối $title, tối nay $title dùng bữa ngon miệng chứ? Sau một ngày dài bận rộn, $title nhớ cho đôi mắt nghỉ ngơi khỏi màn hình một chút nhé.\n" +
-                    "Trước khi nghỉ ngơi, nếu muốn thì em cùng $title điểm lại nhẹ nhàng những việc đã xong hôm nay, hoặc chuẩn bị trước một bước nhỏ cho sáng mai."
+                "🌆 Chào buổi tối $title!\n\n" +
+                    "🍵 Tối nay $title dùng bữa ngon miệng chứ? Sau một ngày dài, $title nhớ để đôi mắt nghỉ ngơi khỏi màn hình một lát nhé.\n" +
+                    "🕯️ Trước khi đi ngủ, nếu thích thì mình cùng nhìn lại nhẹ nhàng xem hôm nay đã đi qua thế nào nha."
         }
 
         val weekendHint = if (
             (today.dayOfWeek == DayOfWeek.SATURDAY || today.dayOfWeek == DayOfWeek.SUNDAY) &&
             p.weekendFocus.isNotBlank()
-        ) "\nCuối tuần khá thong dong, rất hợp để $title dành khoảng 30 phút chăm chút cho **${p.weekendFocus}**." else ""
+        ) "\n\n🌸 Cuối tuần thong dong lắm, rất hợp để $title dành chừng 30 phút chăm chút cho **${p.weekendFocus}**." else ""
 
         return GoChatMessage(
             id = System.currentTimeMillis(),
@@ -371,11 +377,11 @@ object GoAiEngine {
         }
 
         return reply(
-            "Câu vừa rồi mình chưa bắt trọn ý của $title lắm, nhưng $title thử chọn một trong mấy hướng này để mình phụ một tay nha:\n" +
-                "• **Định hướng**: *\"Tôi đang mất phương hướng, nên làm gì?\"*\n" +
-                "• **Việc & Mục tiêu**: *\"Hôm nay tôi phải làm gì?\"*, *\"Tạo mục tiêu học tập tuần tới\"*\n" +
-                "• **Cơ hội & Ý tưởng**: *\"Gợi ý cơ hội phát triển\"*\n\n" +
-                "$title cứ bấm nhanh gợi ý ở dưới hoặc nhắn tự nhiên với mình nhé.",
+            "🌷 Câu vừa rồi em chưa hiểu trọn ý của $title lắm.\n\n" +
+                "$title thử chọn nhẹ một trong mấy gợi ý dưới đây để mình trò chuyện tiếp nha:\n\n" +
+                "🧭 **Định hướng**: *\"Tôi đang mất phương hướng, nên làm gì?\"*\n" +
+                "📋 **Việc & Mục tiêu**: *\"Hôm nay tôi phải làm gì?\"*, *\"Tạo mục tiêu học tập tuần tới\"*\n" +
+                "✨ **Cơ hội & Ý tưởng**: *\"Gợi ý cơ hội phát triển\"*",
             quickReplies = listOf(
                 "Tôi đang mất phương hướng, nên làm gì?",
                 "Hôm nay tôi phải làm gì?",
@@ -423,11 +429,15 @@ object GoAiEngine {
         return GoChatMessage(
             id = System.currentTimeMillis(),
             isUser = false,
-            text = "Những lúc hơi mông lung chưa rõ đường đi, đừng tự ép mình phải nghĩ quá xa cùng lúc nha $title. Em phác giúp $title **Lộ trình Định hướng 7 ngày** thật nhẹ nhàng, bám sát **$fieldText** và hướng tới **$goalText**:\n\n" +
-                "1. **Ngày 1–2 (Chốt 1 vấn đề thật)**: Quan sát và ghi lại đúng 3 điều khiến mình hoặc mọi người xung quanh thấy bất tiện nhất, rồi chọn **1 việc nhỏ nhất**.\n" +
-                "2. **Ngày 3–5 (Làm 1 bản thử nhỏ)**: Tận dụng khung giờ ${p.peakHour}h mỗi ngày khoảng 45 phút để dựng 1 bản chạy thử thật gọn.\n" +
-                "3. **Ngày 6–7 (Kiểm chứng thực tế)**: Đưa cho **3 người thật** dùng thử hoặc góp ý — phản hồi của họ sẽ chỉ ra bước tiếp theo rõ ràng lắm.\n\n" +
-                "Mình gói sẵn thẻ mục tiêu **Chốt phương hướng 7 ngày** ở dưới rồi, $title bấm **Lưu** là bắt đầu được ngay:",
+            text = "🌿 Ai rồi cũng có những ngày mây mù che lối như thế mà $title, mình chẳng cần phải vội vàng tìm hết câu trả lời ngay đâu.\n\n" +
+                "🍃 Coi như mình đi dạo một vòng thật chậm với **Lộ trình Định hướng 7 ngày** dựa trên **$fieldText** và điều $title hướng tới là **$goalText** nhé:\n\n" +
+                "1️⃣ **Ngày 1–2 · Nhặt một điều nhỏ xíu**:\n" +
+                "Để ý quanh mình có 3 điều gì hay khiến mọi người hơi bất tiện, rồi chọn **1 điều nhỏ nhất** thôi.\n\n" +
+                "2️⃣ **Ngày 3–5 · Thử phác một nét nhẹ**:\n" +
+                "Tầm ${p.peakHour}h mỗi ngày dành chừng 45 phút thật êm để dựng thử một giải pháp nhỏ xíu.\n\n" +
+                "3️⃣ **Ngày 6–7 · Lắng nghe như kể chuyện**:\n" +
+                "Gửi cho **3 người bạn** dùng thử và nghe cảm nhận — chính những lời chia sẻ đó sẽ mở ra con đường tiếp theo.\n\n" +
+                "🌸 Em gói sẵn thẻ mục tiêu nhẹ nhàng ở dưới rồi, lúc nào thấy sẵn sàng $title bấm **Lưu** nhé:",
             proposal = GoActionProposal.CreateGoal(
                 title = "Chốt phương hướng 7 ngày ($goalText)",
                 scope = GoalScope.WEEKLY,
@@ -481,13 +491,13 @@ object GoAiEngine {
 
         when {
             isLateNight(hour, p.sleepHour, p.wakeHour) ->
-                sb.append("Quá giờ nghỉ (${p.sleepHour}h) rồi đó $title ơi. $title lướt nhanh mấy việc bên dưới rồi đi ngủ sớm giữ sức nha:\n\n")
+                sb.append("🌙 Đã qua giờ nghỉ (${p.sleepHour}h) rồi đó $title.\n$title lướt nhẹ qua mấy việc bên dưới rồi đi ngủ sớm cho êm giấc nhé:\n\n")
             hour == p.lowEnergyHour || hour == p.lowEnergyHour + 1 ->
-                sb.append("Tầm ${p.lowEnergyHour}h hay bị chùng nhịp lắm — mình lọc sẵn mấy việc nhẹ nhàng để $title làm từ từ cho đỡ ngán nè:\n\n")
+                sb.append("🌤️ Tầm ${p.lowEnergyHour}h nhịp ngày hơi dịu xuống rồi.\nEm lọc sẵn vài việc nhẹ nhàng để $title làm thong thả nhé:\n\n")
             hour == p.peakHour || hour == p.peakHour + 1 ->
-                sb.append("Vào **giờ vàng ${p.peakHour}h** rồi đó $title! Lúc này tập trung nhất ngày, $title ưu tiên xử lý việc chính bên dưới nhé:\n\n")
+                sb.append("✨ Đang ở **giờ vàng ${p.peakHour}h** rồi nè $title.\nLúc này tâm trí sáng rõ lắm, mình ưu tiên việc chính bên dưới nhé:\n\n")
             else ->
-                sb.append("Mình tổng hợp nhanh mấy việc hôm nay và gợi ý nhẹ nhàng cho $title nè:\n\n")
+                sb.append("📋 Em tổng hợp nhẹ bức tranh hôm nay để $title dễ nhìn qua nè:\n\n")
         }
 
         if (todayEvents.isNotEmpty()) {
@@ -529,11 +539,12 @@ object GoAiEngine {
                 )
             }
         } else if (overdueTasks.isEmpty()) {
-            sb.append("Danh sách việc của $title đang trống trải lắm. Để ngày trôi qua đỡ phí, mình gợi ý nhẹ **${suggestedTasks.size} việc nhỏ** hợp với khung giờ này nè:\n\n")
+            sb.append("🍃 Danh sách việc hôm nay của $title đang rất thoáng.\n\n")
+            sb.append("✨ Để ngày trôi qua thêm ý nghĩa, em gợi ý nhẹ **${suggestedTasks.size} việc nhỏ** hợp với khung giờ này:\n\n")
             suggestedTasks.forEachIndexed { idx, s ->
                 sb.append("${idx + 1}. $s\n")
             }
-            sb.append("\nNếu $title thấy hợp với việc đầu tiên thì bấm **Lưu & Thực hiện** ở dưới luôn nha:")
+            sb.append("\n🌸 Nếu thấy hợp lòng, $title bấm **Lưu & Thực hiện** cho việc đầu tiên nhé:")
             autoTaskProposal = GoActionProposal.CreateTask(
                 title = suggestedTasks.first(),
                 priority = TaskPriority.HIGH,
@@ -578,11 +589,12 @@ object GoAiEngine {
             return GoChatMessage(
                 id = System.currentTimeMillis(),
                 isUser = false,
-                text = "🎯 Hiện $title chưa có mục tiêu nào đang mở hết. Để bắt đầu nhẹ nhàng mà vẫn ra kết quả, mình gợi ý **3 hướng thực tế** này nè:\n" +
+                text = "🎯 Hiện $title chưa mở mục tiêu nào hết.\n\n" +
+                    "🌿 Để bắt đầu thật êm mà vẫn có thành quả, em gợi ý **3 hướng nhẹ nhàng** này nhé:\n\n" +
                     "1. **Xây 1 sản phẩm nhỏ (MVP) giải quyết 1 vấn đề thực tế** (7 ngày)\n" +
                     "2. **Nâng cấp kỹ năng cốt lõi mỗi ngày 45 phút** (Tuần này)\n" +
                     "3. **Khảo sát 5 người dùng thật cho $focusLabel**\n\n" +
-                    "Mình soạn sẵn mẫu đầu tiên ở dưới rồi, $title bấm **Lưu** là bắt đầu cùng mình nhé:",
+                    "✨ Em chuẩn bị sẵn mẫu đầu tiên ở dưới rồi, $title bấm **Lưu** nếu thấy ưng nhé:",
                 proposal = GoActionProposal.CreateGoal(
                     title = "Xây dựng bản thử nghiệm đầu tiên ($focusLabel)",
                     scope = GoalScope.WEEKLY,
@@ -965,12 +977,12 @@ object GoAiEngine {
             .firstOrNull()
         val quote = pickQuote(snapshot)
         val trick = if (pending != null) {
-            "Thử mẹo nhỏ này cùng mình nha $title: đừng tự ép phải làm xong hết **“${pending.title}”**, $title chỉ cần mở ra làm đúng **2 phút** thôi. Hết 2 phút đó $title thích dừng lúc nào cũng được, rồi tự thưởng cho mình ngụm trà hoặc 5 phút nghỉ ngơi."
+            "☕ Mình thử cách này thật nhẹ nhé $title:\nĐừng nghĩ tới chuyện phải làm xong cả **“${pending.title}”**, $title chỉ cần mở ra làm đúng **2 phút** thôi.\n\n🍃 Hết 2 phút đó $title toàn quyền dừng lại, nhấp ngụm trà hoặc nghỉ ngơi 5 phút cho thoải mái."
         } else {
-            "Nếu đầu óc đang hơi căng, $title cứ đứng dậy đi lại, uống cốc nước hoặc nghe bài nhạc 10 phút rồi hẵng quay lại nhẹ nhàng nha."
+            "🍃 Nếu lòng đang hơi mỏi, $title cứ đứng dậy đi dạo một vòng, uống ly nước mát hoặc nghe một bản nhạc dịu rồi quay lại sau nhé."
         }
         return reply(
-            "Ai rồi cũng có lúc chững nhịp mà $title ơi, đừng tự trách mình nhé.\n\n$trick\n\n✨ *“${quote.text}”* — ${quote.author}",
+            "🌸 Ai cũng có những ngày chùng xuống như thế mà $title, mình cứ dịu dàng với bản thân một chút nha.\n\n$trick\n\n✨ *“${quote.text}”* — ${quote.author}",
             quickReplies = listOf("Hôm nay tôi phải làm gì?", "Tạo mục tiêu học tập cho tuần tới")
         )
     }

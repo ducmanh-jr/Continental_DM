@@ -1,6 +1,6 @@
 {
-  "versionCode": 118,
-  "versionName": "1.1.17",
+  "versionCode": 119,
+  "versionName": "1.1.18",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Tối ưu hiệu năng toàn ứng dụng: loại bỏ blur GPU toàn màn hình khi cuộn & chặn recompose gốc mỗi lần chạm\n• Giảm tải bộ nhớ tab (beyondViewportPageCount = 1) và thêm hiệu ứng chuyển tab, mở/đóng Quyển vở mượt mà hơn"
+  "changelog": "• Điều chỉnh văn phong Go nhẹ nhàng, thơ mộng như trò chuyện hàng ngày, thêm icon sinh động & ngắt dòng thoáng mắt\n• Làm dịu toàn bộ lời khuyên khi mất phương hướng thành câu chuyện nhẹ nhàng"
 }
