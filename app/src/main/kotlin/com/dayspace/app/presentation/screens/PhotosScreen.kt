@@ -243,7 +243,6 @@ fun PhotosScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .then(if (!reduceMotion) Modifier.hazeSource(state = hazeState) else Modifier)
                 .graphicsLayer {
                     val s = 1f - bgPresence * 0.045f
                     scaleX = s
@@ -703,21 +702,8 @@ fun PhotosScreen(
                 tonalElevation = 6.dp,
                 shadowElevation = 8.dp,
                 shape = batchPillShape,
-                color = if (reduceMotion) MaterialTheme.colorScheme.surface else Color.Transparent,
-                modifier = Modifier
-                    .clip(batchPillShape)
-                    .then(
-                        if (!reduceMotion) {
-                            Modifier.hazeEffect(
-                                state = hazeState,
-                                style = HazeStyle(
-                                    backgroundColor = MaterialTheme.colorScheme.surface,
-                                    tint = HazeTint(MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)),
-                                    blurRadius = 18.dp
-                                )
-                            )
-                        } else Modifier
-                    )
+                color = MaterialTheme.colorScheme.surface.copy(alpha = if (reduceMotion) 1f else 0.95f),
+                modifier = Modifier.clip(batchPillShape)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -810,21 +796,8 @@ fun PhotosScreen(
                 tonalElevation = 6.dp,
                 shadowElevation = 8.dp,
                 shape = batchPillShape,
-                color = if (reduceMotion) MaterialTheme.colorScheme.surface else Color.Transparent,
-                modifier = Modifier
-                    .clip(batchPillShape)
-                    .then(
-                        if (!reduceMotion) {
-                            Modifier.hazeEffect(
-                                state = hazeState,
-                                style = HazeStyle(
-                                    backgroundColor = MaterialTheme.colorScheme.surface,
-                                    tint = HazeTint(MaterialTheme.colorScheme.surface.copy(alpha = 0.82f)),
-                                    blurRadius = 18.dp
-                                )
-                            )
-                        } else Modifier
-                    )
+                color = MaterialTheme.colorScheme.surface.copy(alpha = if (reduceMotion) 1f else 0.95f),
+                modifier = Modifier.clip(batchPillShape)
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),

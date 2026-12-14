@@ -16,6 +16,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -282,13 +283,10 @@ private fun DaySpaceRoot(
     // Stage offscreen pager warmup strictly after the 180ms unlock fade-out finishes.
     var pagerBeyondViewportCount by remember { mutableIntStateOf(0) }
     LaunchedEffect(state.isPinLocked, mainContentMounted) {
-        if (!state.isPinLocked && mainContentMounted && pagerBeyondViewportCount < 4) {
-            delay(240L)
+        if (!state.isPinLocked && mainContentMounted && pagerBeyondViewportCount < 1) {
+            delay(200L)
             withFrameNanos { }
             pagerBeyondViewportCount = 1
-            delay(80L)
-            withFrameNanos { }
-            pagerBeyondViewportCount = 4
         }
     }
 
@@ -462,7 +460,7 @@ private fun DaySpaceUnlockedContent(
             coroutineScope.launch {
                 mainPagerState.animateScrollToPage(
                     page = targetPage,
-                    animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 260, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
                 )
             }
         }
@@ -531,8 +529,12 @@ private fun DaySpaceUnlockedContent(
     var rootSizePx by remember { mutableStateOf(IntSize.Zero) }
     var celebrationOriginPx by remember { mutableStateOf<Offset?>(null) }
     var celebrationOriginTimeMs by remember { mutableLongStateOf(0L) }
-    var lastTapInRootPx by remember { mutableStateOf<Offset?>(null) }
-    var lastTapTimeMs by remember { mutableLongStateOf(0L) }
+    val lastTapTracker = remember {
+        object {
+            var offset: Offset? = null
+            var timeMs: Long = 0L
+        }
+    }
 
     CompositionLocalProvider(
         LocalCelebrationOrigin provides { origin ->
@@ -550,8 +552,8 @@ private fun DaySpaceUnlockedContent(
                             val event = awaitPointerEvent(PointerEventPass.Initial)
                             val down = event.changes.firstOrNull { it.pressed }
                             if (down != null) {
-                                lastTapInRootPx = down.position
-                                lastTapTimeMs = System.currentTimeMillis()
+                                lastTapTracker.offset = down.position
+                                lastTapTracker.timeMs = System.currentTimeMillis()
                             }
                         }
                     }
@@ -569,7 +571,6 @@ private fun DaySpaceUnlockedContent(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .then(if (!reduceMotion) Modifier.hazeSource(state = hazeState) else Modifier)
                         .padding(
                             top = statusBarTopPadding,
                             bottom = bottomInsetPadding,
@@ -594,6 +595,20 @@ private fun DaySpaceUnlockedContent(
                         modifier = Modifier.fillMaxSize()
                     ) { page ->
                         val currentTab = mainTabs[page]
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    if (!reduceMotion) {
+                                        val pageOffset = ((mainPagerState.currentPage - page) + mainPagerState.currentPageOffsetFraction)
+                                        val absOffset = kotlin.math.abs(pageOffset).coerceIn(0f, 1f)
+                                        val scale = 1f - (absOffset * 0.025f)
+                                        scaleX = scale
+                                        scaleY = scale
+                                        alpha = 1f - (absOffset * 0.14f)
+                                    }
+                                }
+                        ) {
                         when (currentTab) {
                             MainTab.HOME -> Box(
                                 modifier = Modifier
@@ -647,7 +662,22 @@ private fun DaySpaceUnlockedContent(
                                     .fillMaxSize()
                                     .padding(top = headerHeightDp)
                             ) {
-                                val currentNb = activeNotebook
+                                androidx.compose.animation.AnimatedContent(
+                                    targetState = activeNotebook,
+                                    transitionSpec = {
+                                        val ease = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+                                        if (reduceMotion) {
+                                            EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                                        } else if (targetState != null) {
+                                            (slideInHorizontally(tween(240, easing = ease)) { it / 4 } + fadeIn(tween(200)))
+                                                .togetherWith(slideOutHorizontally(tween(200, easing = ease)) { -it / 6 } + fadeOut(tween(160)))
+                                        } else {
+                                            (slideInHorizontally(tween(240, easing = ease)) { -it / 6 } + fadeIn(tween(200)))
+                                                .togetherWith(slideOutHorizontally(tween(200, easing = ease)) { it / 4 } + fadeOut(tween(160)))
+                                        }
+                                    },
+                                    label = "filesNotebookTransition"
+                                ) { currentNb ->
                                 if (currentNb != null) {
                                     val nbEntries = if (currentNb == NotebookKind.JOURNAL) notebookData.journalEntries else notebookData.noteEntries
                                     val nbImages = if (currentNb == NotebookKind.JOURNAL) notebookData.journalImages else notebookData.noteImages
@@ -699,6 +729,7 @@ private fun DaySpaceUnlockedContent(
                                         }
                                     }
                                 )
+                                }
                                 }
                             }
 
@@ -784,6 +815,7 @@ private fun DaySpaceUnlockedContent(
                                     onToggleReduceMotion = { enabled -> viewModel.setReduceMotion(enabled) }
                                 )
                             }
+                        }
                         }
                     }
 
@@ -902,20 +934,7 @@ private fun DaySpaceUnlockedContent(
                             .graphicsLayer {
                                 translationY = homeHeaderScrollState.headerTranslationY(homeTabWeight)
                             }
-                            .then(
-                                if (!reduceMotion) {
-                                    Modifier.hazeEffect(
-                                        state = hazeState,
-                                        style = HazeStyle(
-                                            backgroundColor = headerBg,
-                                            tint = HazeTint(headerBg.copy(alpha = 0.84f)),
-                                            blurRadius = 18.dp
-                                        )
-                                    )
-                                } else {
-                                    Modifier.background(headerBg)
-                                }
-                            )
+                            .background(headerBg.copy(alpha = if (reduceMotion) 1f else 0.96f))
                     ) {
                         OneDriveTopBar(
                             userInitials = initials,
@@ -939,7 +958,7 @@ private fun DaySpaceUnlockedContent(
                             allMissionsCompleted = false,
                             updateDownloadState = state.updateDownloadState,
                             includeStatusBarPadding = false,
-                            containerColor = if (reduceMotion) headerBg else Color.Transparent,
+                            containerColor = Color.Transparent,
                             modifier = Modifier.testTag("home_top_header")
                         )
                         OneDriveBottomNav(
@@ -949,7 +968,7 @@ private fun DaySpaceUnlockedContent(
                                 mainPagerState.currentPage + mainPagerState.currentPageOffsetFraction
                             },
                             onSelectTab = { navigateToTab(it) },
-                            containerColor = if (reduceMotion) MaterialTheme.colorScheme.surface else Color.Transparent
+                            containerColor = Color.Transparent
                         )
                     }
                 }
@@ -967,29 +986,14 @@ private fun DaySpaceUnlockedContent(
                     val mm = displaySeconds / 60
                     val ss = displaySeconds % 60
                     val pillShape = RoundedCornerShape(24.dp)
-                    val containerTint = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (reduceMotion) 1f else 0.78f)
                     Surface(
                         shape = pillShape,
-                        color = if (reduceMotion) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (reduceMotion) 1f else 0.94f),
                         shadowElevation = 6.dp,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(start = 16.dp, bottom = bottomInsetPadding + 20.dp)
                             .clip(pillShape)
-                            .then(
-                                if (!reduceMotion) {
-                                    Modifier.hazeEffect(
-                                        state = hazeState,
-                                        style = HazeStyle(
-                                            backgroundColor = MaterialTheme.colorScheme.primaryContainer,
-                                            tint = HazeTint(containerTint),
-                                            blurRadius = 18.dp
-                                        )
-                                    )
-                                } else {
-                                    Modifier
-                                }
-                            )
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -1133,7 +1137,7 @@ private fun DaySpaceUnlockedContent(
         val nowMs = System.currentTimeMillis()
         val effectiveOriginPx = when {
             celebrationOriginPx != null && (nowMs - celebrationOriginTimeMs) <= 2000L -> celebrationOriginPx
-            lastTapInRootPx != null && (nowMs - lastTapTimeMs) <= 2000L -> lastTapInRootPx
+            lastTapTracker.offset != null && (nowMs - lastTapTracker.timeMs) <= 2000L -> lastTapTracker.offset
             else -> null
         }
         val originFraction = effectiveOriginPx?.let { pt ->

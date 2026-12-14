@@ -1,6 +1,6 @@
 {
-  "versionCode": 117,
-  "versionName": "1.1.16",
+  "versionCode": 118,
+  "versionName": "1.1.17",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Văn phong Go nhẹ nhàng, thướt tha như nữ quản gia thân cận\n• Sửa lỗi thông báo ~1 tiếng/lần (kết hợp WorkManager + AlarmManager, tránh reset hẹn giờ khi mở app & đổi ID thông báo)\n• Thêm thông báo nhắc hạn chế dùng điện thoại nhiều & nhắc đi ngủ sau 22h nếu vẫn còn thức"
+  "changelog": "• Tối ưu hiệu năng toàn ứng dụng: loại bỏ blur GPU toàn màn hình khi cuộn & chặn recompose gốc mỗi lần chạm\n• Giảm tải bộ nhớ tab (beyondViewportPageCount = 1) và thêm hiệu ứng chuyển tab, mở/đóng Quyển vở mượt mà hơn"
 }
