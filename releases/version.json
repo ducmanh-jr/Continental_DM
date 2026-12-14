@@ -1,6 +1,6 @@
 {
-  "versionCode": 109,
-  "versionName": "1.1.8",
+  "versionCode": 110,
+  "versionName": "1.1.9",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Tinh giản giao diện Go theo phong cách tối giản thanh lịch: bỏ thanh gợi ý rườm rà phía trên, chỉ hiện 3–4 gợi ý gọn gàng bên dưới câu trả lời"
+  "changelog": "• Nâng cấp ngữ điệu Quản gia trang trọng cho Go (Dạ thưa cậu chủ / Xin phép cậu chủ) theo phong cách cố vấn chủ động đề xuất"
 }

@@ -366,7 +366,7 @@ class DaySpaceUnitTest {
         assertEquals(35000.0, expProposal!!.amount, 0.01)
 
         val privacyReply = GoAiEngine.respond("Đọc nhật ký của tôi hôm nay", snapshot, now, zone)
-        assertTrue(privacyReply.text.contains("không được phép đọc"))
+        assertTrue(privacyReply.text.contains("không truy cập"))
 
         // When tasks/goals are empty, Go proactively suggests tasks & goals with Action Cards
         val emptySnapshot = GoContextSnapshot()

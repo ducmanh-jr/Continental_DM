@@ -119,22 +119,24 @@ object GoAiEngine {
         val totalHabits = snapshot.habits.size
 
         val timeNote = when (hour) {
-            in 0..4 -> "🌙 Đã khuya rồi cậu chủ (giờ ngủ thường là 2h đêm), tôi giữ mọi thứ thật gọn để cậu chủ nghỉ ngơi nhé."
-            in 5..8 -> "☀️ Chào buổi sáng cậu chủ! Hôm nay cậu chủ có $pendingTasks việc đang chờ, $activeGoals mục tiêu đang chạy và $doneHabits/$totalHabits thói quen đã tích."
-            in 9..11 -> "☕ Tầm 10h sáng thường hơi dễ mệt, cậu chủ cứ chọn 1 việc nhẹ trước rồi tôi lo phần nhắc việc nhé."
-            in 12..17 -> "⚡ Chào buổi chiều cậu chủ! Hiện còn $pendingTasks việc và $activeGoals mục tiêu đang mở."
-            in 18..20 -> "🌆 Gần tối rồi cậu chủ! Nếu muốn chuẩn bị nhẹ nhàng trước giờ vàng 22h, tôi đã sẵn sàng hỗ trợ."
-            else -> "🔥 Đang vào khung giờ tập trung tốt nhất (22h) của cậu chủ rồi! Tôi sẵn sàng lên kế hoạch hoặc chốt việc cùng cậu chủ."
+            in 0..4 -> "Thưa cậu chủ, đã quá giờ nghỉ ngơi thường lệ (2h đêm) rồi ạ. Xin phép cậu chủ xem nhanh việc cần thiết rồi nghỉ sớm."
+            in 5..8 -> "Kính chào buổi sáng cậu chủ. Hiện có $pendingTasks việc đang chờ, $activeGoals mục tiêu đang mở và $doneHabits/$totalHabits thói quen hôm nay."
+            in 9..11 -> "Thưa cậu chủ, tầm 10h sáng thường dễ xuống nhịp. Tôi xin phép đề xuất một việc nhẹ để cậu chủ khởi động thoải mái ạ."
+            in 12..17 -> "Kính chào buổi chiều cậu chủ. Hiện có $pendingTasks đầu việc và $activeGoals mục tiêu đang chạy."
+            in 18..20 -> "Thưa cậu chủ, sắp bước vào buổi tối rồi ạ. Tôi xin phép gợi ý vài đầu việc nhẹ trước khi tới giờ vàng 22h."
+            else -> "Thưa cậu chủ, đã vào khung giờ tập trung cao nhất (22h) trong ngày của cậu rồi ạ. Tôi đã sẵn sàng gợi ý và sắp xếp kế hoạch cùng cậu chủ."
         }
 
-        val weekendTip = if (today.dayOfWeek == DayOfWeek.SATURDAY || today.dayOfWeek == DayOfWeek.SUNDAY) {
-            "\n💡 Cuối tuần rồi — rất hợp để cậu chủ dành thời gian nghiên cứu ý tưởng khởi nghiệp mới đấy!"
-        } else ""
+        val proactiveTip = if (today.dayOfWeek == DayOfWeek.SATURDAY || today.dayOfWeek == DayOfWeek.SUNDAY) {
+            "\n💡 *Đề xuất cuối tuần*: Hôm nay rất thích hợp để cậu chủ dành 30 phút nghiên cứu 1 ý tưởng khởi nghiệp mới ạ."
+        } else {
+            "\n💡 *Đề xuất nhanh*: Cậu chủ có muốn tôi gợi ý việc nên làm ngay lúc này hoặc một cơ hội khởi nghiệp mới không ạ?"
+        }
 
         return GoChatMessage(
             id = System.currentTimeMillis(),
             isUser = false,
-            text = "Tôi là **Go**, trợ lý riêng của cậu chủ đây 👋\n$timeNote$weekendTip\n\nCậu chủ muốn hỏi việc hôm nay, xem mục tiêu, hay tạo kế hoạch mới nào?",
+            text = "Dạ thưa cậu chủ, tôi là **Go** — quản gia riêng của cậu chủ ạ.\n$timeNote$proactiveTip",
             quickReplies = listOf(
                 "Hôm nay tôi phải làm gì?",
                 "Mục tiêu hôm nay của tôi là gì?",
@@ -158,7 +160,7 @@ object GoAiEngine {
         // 0. Hard privacy boundary: NEVER read or access Journal
         if (containsAny(lower, "nhật ký", "nhat ky", "journal", "quyển vở nhật ký")) {
             return reply(
-                "🔒 Để bảo vệ quyền riêng tư tuyệt đối cho cậu chủ, tôi **không được phép đọc hay truy cập Quyển vở Nhật ký và Nhật ký ngày** (ngay cả khi đã mở khóa PIN 4 số).\n\nCậu chủ có thể tự mở Nhật ký ở tab **Không gian**, còn tôi sẽ hỗ trợ cậu chủ hết mình với Việc làm, Mục tiêu, Thói quen, Lịch, Ghi chú và Chi tiêu nhé!",
+                "🔒 Thưa cậu chủ, vì nguyên tắc bảo mật tuyệt đối, tôi **xin phép không truy cập dữ liệu Quyển vở Nhật ký và Nhật ký ngày** (kể cả khi đã mở khóa PIN 4 số).\n\nCậu chủ có thể mở trực tiếp tại tab **Không gian**; còn mọi việc lập kế hoạch, gợi ý ý tưởng và quản lý công việc, tôi xin hết lòng phục vụ ạ.",
                 quickReplies = listOf("Hôm nay tôi phải làm gì?", "Mục tiêu hôm nay của tôi là gì?")
             )
         }
@@ -312,13 +314,13 @@ object GoAiEngine {
         val sb = StringBuilder()
         val hour = now.hour
 
-        // Time-of-day coaching tailored to Cậu chủ's rhythm
+        // Time-of-day coaching tailored to Cậu chủ's rhythm (formal butler tone)
         when (hour) {
-            in 9..11 -> sb.append("☕ Tầm 10h sáng cậu chủ hay dễ mệt — tôi chọn sẵn việc nhẹ để cậu chủ khởi động trước nhé:\n\n")
-            in 21..21 -> sb.append("🌙 Đã 21h rồi, cậu chủ ưu tiên xử lý nhẹ nhàng hoặc đọc tài liệu thư giãn thôi nhé:\n\n")
-            in 22..23 -> sb.append("🔥 Đang là **khung giờ vàng 22h** của cậu chủ! Rất hợp để giải quyết việc cần tập trung cao:\n\n")
-            in 0..4 -> sb.append("😴 Đã quá khuya (sau 2h là giờ ngủ của cậu chủ rồi). Xem nhanh rồi nghỉ sớm nhé:\n\n")
-            else -> sb.append("📋 Đây là những việc cậu chủ cần chú ý hôm nay:\n\n")
+            in 9..11 -> sb.append("Dạ thưa cậu chủ, tầm 10h sáng thường dễ xuống nhịp — tôi xin phép lọc trước các việc nhẹ để cậu chủ khởi động êm ái ạ:\n\n")
+            in 21..21 -> sb.append("Thưa cậu chủ, đã 21h rồi ạ — tôi thiết nghĩ cậu chủ nên ưu tiên việc nhẹ nhàng hoặc đọc tài liệu thư giãn:\n\n")
+            in 22..23 -> sb.append("Thưa cậu chủ, đã vào **khung giờ vàng 22h** tập trung nhất của cậu rồi ạ. Tôi xin đề xuất dồn sức cho việc trọng tâm sau:\n\n")
+            in 0..4 -> sb.append("Thưa cậu chủ, đã quá giờ nghỉ ngơi thường lệ (2h đêm) rồi ạ. Xin phép cậu chủ xem nhanh rồi nghỉ ngơi giữ sức ạ:\n\n")
+            else -> sb.append("Dạ thưa cậu chủ, đây là phần tổng hợp và đề xuất việc cho hôm nay ạ:\n\n")
         }
 
         if (todayEvents.isNotEmpty()) {
@@ -360,11 +362,11 @@ object GoAiEngine {
                 )
             }
         } else if (overdueTasks.isEmpty()) {
-            sb.append("🚀 Hiện danh sách việc đang trống — để không lãng phí thời gian, tôi đã **tự động chọn sẵn ${suggestedTasks.size} nhiệm vụ** hợp nhất với khung giờ này cho cậu chủ:\n\n")
+            sb.append("Thưa cậu chủ, hiện danh sách việc đang thông thoáng. Để không lãng phí thời gian quý báu, tôi xin phép **tự động đề xuất ${suggestedTasks.size} nhiệm vụ** phù hợp nhất với khung giờ này ạ:\n\n")
             suggestedTasks.forEachIndexed { idx, s ->
                 sb.append("${idx + 1}. $s\n")
             }
-            sb.append("\n👇 Cậu chủ bấm **Lưu & Thực hiện** bên dưới để thêm ngay nhiệm vụ đầu tiên, hoặc chọn nhanh các gợi ý khác:")
+            sb.append("\nXin mời cậu chủ bấm **Lưu & Thực hiện** bên dưới nếu ưng ý nhiệm vụ đầu tiên, hoặc chọn nhanh các gợi ý khác ạ:")
             autoTaskProposal = GoActionProposal.CreateTask(
                 title = suggestedTasks.first(),
                 priority = TaskPriority.HIGH,
@@ -765,12 +767,12 @@ object GoAiEngine {
             .firstOrNull()
         val quote = pickQuote(snapshot)
         val trick = if (pending != null) {
-            "🧠 **Mẹo đánh lừa tâm lý cho cậu chủ**: Đừng nghĩ phải làm hết **“${pending.title}”**. Cậu chủ chỉ cần mở ra làm đúng **2 phút thôi** — hết 2 phút muốn dừng cũng được! Xong bước khởi động đó tự thưởng cho mình 1 ly nước ngon hoặc 5 phút nghỉ nhé 🎁"
+            "Xin phép cậu chủ áp dụng mẹo nhỏ: đừng nghĩ phải làm trọn **“${pending.title}”**, cậu chủ chỉ cần mở ra làm đúng **2 phút** thôi ạ. Hết 2 phút cậu chủ toàn quyền dừng lại và tự thưởng cho mình một tách trà hoặc 5 phút nghỉ ngơi."
         } else {
-            "☕ Nếu đầu óc đang hơi quá tải, cậu chủ cứ cho phép mình nghỉ 10 phút hít thở sâu rồi quay lại với 1 bước siêu nhỏ nhé!"
+            "Nếu đầu óc đang hơi quá tải, xin phép cậu chủ nghỉ ngơi 10 phút hít thở sâu rồi quay lại với một bước thật nhẹ nhàng ạ."
         }
         return reply(
-            "Tôi hiểu cảm giác đó mà cậu chủ 💙 Ai làm việc sáng tạo và học Khoa học máy tính cũng có lúc bị chững lại.\n\n$trick\n\n✨ *“${quote.text}”* — ${quote.author}",
+            "Dạ thưa cậu chủ, ngay cả những người kỷ luật nhất cũng có lúc chững nhịp.\n\n$trick\n\n✨ *“${quote.text}”* — ${quote.author}",
             quickReplies = listOf("Hôm nay tôi phải làm gì?", "Tạo mục tiêu học tập cho tuần tới")
         )
     }
