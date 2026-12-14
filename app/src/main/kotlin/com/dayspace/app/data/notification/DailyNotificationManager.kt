@@ -5,22 +5,36 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.workDataOf
 import com.dayspace.app.data.database.AppSettingsEntity
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import java.util.concurrent.TimeUnit
 
 object DailyNotificationManager {
+    private const val PREFS_NOTIF_STATE = "dayspace_notif_state"
+    private const val KEY_NEXT_INSP_TRIGGER_MS = "next_inspiration_trigger_ms"
+    private const val KEY_SCHEDULED_INTERVAL_MINS = "scheduled_interval_mins"
+    private const val UNIQUE_PERIODIC_INSPIRATION_WORK = "dayspace_hourly_inspiration"
     private const val REQ_EVENING = 20301
     private const val REQ_MORNING = 7301
     private const val REQ_QUOTE_1 = 30830
     private const val REQ_QUOTE_2 = 31400
     private const val REQ_QUOTE_3 = 32030
     private const val REQ_INSPIRATION_INTERVAL = 34001
+    private const val REQ_SLEEP_CHECK = 34002
 
-    fun scheduleAll(context: Context, settings: AppSettingsEntity) {
+    fun scheduleAll(
+        context: Context,
+        settings: AppSettingsEntity,
+        forceReschedule: Boolean = false
+    ) {
         runCatching {
             DailyReminderWorker.ensureChannel(context)
             val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -59,10 +73,26 @@ object DailyNotificationManager {
                 ).forEach { (reqCode, type) ->
                     cancelAlarm(context, alarmManager, reqCode, type)
                 }
-                val nextTrigger = computeNextIntervalMillis(
-                    intervalMinutes = settings.inspirationIntervalMinutes,
-                    quietHoursEnabled = settings.inspirationQuietHoursEnabled
-                )
+                val prefs = context.getSharedPreferences(PREFS_NOTIF_STATE, Context.MODE_PRIVATE)
+                val nowMs = System.currentTimeMillis()
+                val existingTrigger = prefs.getLong(KEY_NEXT_INSP_TRIGGER_MS, 0L)
+                val existingInterval = prefs.getInt(KEY_SCHEDULED_INTERVAL_MINS, -1)
+                val intervalChanged = existingInterval != settings.inspirationIntervalMinutes
+                val keepExisting = !forceReschedule && !intervalChanged && existingTrigger > nowMs + 60_000L
+
+                val nextTrigger = if (keepExisting) {
+                    existingTrigger
+                } else {
+                    computeNextIntervalMillis(
+                        intervalMinutes = settings.inspirationIntervalMinutes,
+                        quietHoursEnabled = settings.inspirationQuietHoursEnabled
+                    ).also { computed ->
+                        prefs.edit()
+                            .putLong(KEY_NEXT_INSP_TRIGGER_MS, computed)
+                            .putInt(KEY_SCHEDULED_INTERVAL_MINS, settings.inspirationIntervalMinutes)
+                            .apply()
+                    }
+                }
                 scheduleExactOrIdle(
                     context = context,
                     alarmManager = alarmManager,
@@ -70,8 +100,14 @@ object DailyNotificationManager {
                     type = DailyReminderWorker.TYPE_INSPIRATION_INTERVAL,
                     triggerAtMillis = nextTrigger
                 )
+                schedulePeriodicInspirationWork(
+                    context = context,
+                    intervalMinutes = settings.inspirationIntervalMinutes,
+                    replaceExisting = forceReschedule || intervalChanged
+                )
             } else if (settings.inspirationEnabled) {
                 cancelAlarm(context, alarmManager, REQ_INSPIRATION_INTERVAL, DailyReminderWorker.TYPE_INSPIRATION_INTERVAL)
+                cancelPeriodicInspirationWork(context)
                 // 3 daily motivational quote / reflection notifications (08:30, 14:00, 20:30)
                 listOf(
                     Triple(REQ_QUOTE_1, DailyReminderWorker.TYPE_QUOTE_1, 8 to 30),
@@ -88,6 +124,7 @@ object DailyNotificationManager {
                 }
             } else {
                 cancelAlarm(context, alarmManager, REQ_INSPIRATION_INTERVAL, DailyReminderWorker.TYPE_INSPIRATION_INTERVAL)
+                cancelPeriodicInspirationWork(context)
                 listOf(
                     REQ_QUOTE_1 to DailyReminderWorker.TYPE_QUOTE_1,
                     REQ_QUOTE_2 to DailyReminderWorker.TYPE_QUOTE_2,
@@ -96,6 +133,15 @@ object DailyNotificationManager {
                     cancelAlarm(context, alarmManager, reqCode, type)
                 }
             }
+
+            // Always schedule a dedicated post-10PM sleep & phone-usage check at 22:15
+            scheduleExactOrIdle(
+                context = context,
+                alarmManager = alarmManager,
+                requestCode = REQ_SLEEP_CHECK,
+                type = DailyReminderWorker.TYPE_SLEEP_CHECK,
+                triggerAtMillis = computeTriggerAtMillis(22, 15)
+            )
         }
     }
 
@@ -138,6 +184,32 @@ object DailyNotificationManager {
                 notifId = DailyReminderWorker.NOTIF_ID_QUOTE_1
             )
         }
+    }
+
+    private fun schedulePeriodicInspirationWork(
+        context: Context,
+        intervalMinutes: Int,
+        replaceExisting: Boolean
+    ) {
+        val repeatMins = intervalMinutes.coerceAtLeast(15).toLong()
+        val request = PeriodicWorkRequestBuilder<DailyReminderWorker>(
+            repeatMins,
+            TimeUnit.MINUTES,
+            15L,
+            TimeUnit.MINUTES
+        )
+            .setInputData(workDataOf(DailyReminderWorker.KEY_REMINDER_TYPE to DailyReminderWorker.TYPE_INSPIRATION_INTERVAL))
+            .build()
+        val policy = if (replaceExisting) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            UNIQUE_PERIODIC_INSPIRATION_WORK,
+            policy,
+            request
+        )
+    }
+
+    private fun cancelPeriodicInspirationWork(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_PERIODIC_INSPIRATION_WORK)
     }
 
     private fun computeNextIntervalMillis(intervalMinutes: Int, quietHoursEnabled: Boolean): Long {

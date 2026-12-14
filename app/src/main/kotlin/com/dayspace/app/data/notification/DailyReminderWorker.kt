@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.BitmapFactory
 import android.os.Build
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -17,10 +18,14 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.dayspace.app.MainActivity
 import com.dayspace.app.R
+import com.dayspace.app.data.database.AppSettingsEntity
 import com.dayspace.app.data.repository.DaySpaceRepository
+import com.dayspace.app.data.storage.GoProfileStorage
+import com.dayspace.app.data.usage.PhoneUsageRepository
 import com.dayspace.app.domain.model.MotivationalQuote
 import com.dayspace.app.domain.model.MotivationalQuotes
 import java.time.LocalDate
+import java.time.LocalTime
 
 class DailyReminderWorker(
     appContext: Context,
@@ -46,6 +51,11 @@ class DailyReminderWorker(
         const val TYPE_QUOTE_2 = "quote_2"
         const val TYPE_QUOTE_3 = "quote_3"
         const val TYPE_INSPIRATION_INTERVAL = "inspiration_interval"
+        const val TYPE_SLEEP_CHECK = "sleep_check"
+        private const val PREFS_NOTIF_STATE = "dayspace_notif_state"
+        private const val KEY_LAST_INSP_DELIVERED_MS = "last_inspiration_delivered_ms"
+        private const val KEY_LAST_USAGE_ALERT_MS = "last_high_usage_alert_ms"
+        private const val KEY_LAST_SLEEP_ALERT_MS = "last_sleep_alert_ms"
         const val EXTRA_OPEN_JOURNAL_DATE = "extra_open_journal_date"
         const val EXTRA_OPEN_HOME_PAGE = "extra_open_home_page"
         const val NOTIF_ID_EVENING = 2030
@@ -53,6 +63,8 @@ class DailyReminderWorker(
         const val NOTIF_ID_QUOTE_1 = 30830
         const val NOTIF_ID_QUOTE_2 = 31400
         const val NOTIF_ID_QUOTE_3 = 32030
+        const val NOTIF_ID_WELLNESS_SLEEP = 36001
+        const val NOTIF_ID_WELLNESS_USAGE = 36002
         const val NOTIF_ID_TEST = 9999
 
         suspend fun deliverReminder(context: Context, type: String) {
@@ -60,14 +72,32 @@ class DailyReminderWorker(
             runCatching { repo.completeExpiredDailyItems() }
             val settings = repo.getSettingsOnce()
 
+            if (type == TYPE_SLEEP_CHECK) {
+                checkAndNotifyWellnessAndSleep(context, settings)
+                DailyNotificationManager.scheduleAll(context, settings)
+                return
+            }
+
             if (type == TYPE_INSPIRATION_INTERVAL || type == TYPE_QUOTE_1 || type == TYPE_QUOTE_2 || type == TYPE_QUOTE_3) {
+                checkAndNotifyWellnessAndSleep(context, settings)
                 if (!settings.inspirationEnabled) return
-                val nowTime = java.time.LocalTime.now()
-                if (settings.inspirationQuietHoursEnabled && (nowTime >= java.time.LocalTime.of(22, 30) || nowTime < java.time.LocalTime.of(7, 0))) {
-                    DailyNotificationManager.scheduleAll(context, settings)
+                val nowMs = System.currentTimeMillis()
+                val prefs = context.getSharedPreferences(PREFS_NOTIF_STATE, Context.MODE_PRIVATE)
+                if (type == TYPE_INSPIRATION_INTERVAL) {
+                    val lastDelivered = prefs.getLong(KEY_LAST_INSP_DELIVERED_MS, 0L)
+                    val intervalMins = settings.inspirationIntervalMinutes.coerceAtLeast(15)
+                    val minGapMs = (intervalMins * 60_000L * 0.70).toLong().coerceAtLeast(10 * 60_000L)
+                    if (nowMs - lastDelivered < minGapMs) {
+                        return
+                    }
+                }
+                val nowTime = LocalTime.now()
+                if (settings.inspirationQuietHoursEnabled && (nowTime >= LocalTime.of(22, 30) || nowTime < LocalTime.of(7, 0))) {
+                    DailyNotificationManager.scheduleAll(context, settings, forceReschedule = true)
                     return
                 }
-                val seed = (System.currentTimeMillis() / 60_000L).toInt()
+                val seed = (nowMs / 60_000L).toInt()
+                val rotatingId = 35000 + (seed.mod(24))
                 val showReflection = when (settings.inspirationContentMode) {
                     "REFLECTION" -> true
                     "QUOTES" -> false
@@ -80,7 +110,7 @@ class DailyReminderWorker(
                         question = prompt.questionVi,
                         hint = prompt.hintVi,
                         soundMode = settings.inspirationSoundMode,
-                        notifId = NOTIF_ID_QUOTE_2
+                        notifId = rotatingId
                     )
                 } else {
                     val home2Posts = runCatching {
@@ -109,10 +139,11 @@ class DailyReminderWorker(
                         quote = quote,
                         slotBadge = slotBadge,
                         soundMode = settings.inspirationSoundMode,
-                        notifId = NOTIF_ID_QUOTE_1
+                        notifId = rotatingId
                     )
                 }
-                DailyNotificationManager.scheduleAll(context, settings)
+                prefs.edit().putLong(KEY_LAST_INSP_DELIVERED_MS, nowMs).apply()
+                DailyNotificationManager.scheduleAll(context, settings, forceReschedule = true)
                 return
             }
 
@@ -148,6 +179,98 @@ class DailyReminderWorker(
                 notifId = if (type == TYPE_MORNING) NOTIF_ID_MORNING else NOTIF_ID_EVENING
             )
             DailyNotificationManager.scheduleAll(context, settings)
+        }
+
+        private suspend fun checkAndNotifyWellnessAndSleep(context: Context, settings: AppSettingsEntity) {
+            val prefs = context.getSharedPreferences(PREFS_NOTIF_STATE, Context.MODE_PRIVATE)
+            val nowMs = System.currentTimeMillis()
+            val nowTime = LocalTime.now()
+            val userTitle = runCatching { GoProfileStorage.load(context).userTitle }.getOrDefault("").ifBlank { "cậu chủ" }
+            val hasUsagePerm = PhoneUsageRepository.hasUsageStatsPermission(context)
+            val usageSummary = if (hasUsagePerm) {
+                runCatching { PhoneUsageRepository.loadDailyUsage(context, dayOffset = 0) }.getOrNull()
+            } else null
+
+            // 1. Post-10PM Sleep Alert if screen is active or phone was used >= 2 minutes in the current hour
+            if (nowTime >= LocalTime.of(22, 0) || nowTime < LocalTime.of(4, 0)) {
+                val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                val isScreenOn = powerManager?.isInteractive == true
+                val usedThisHour = (usageSummary?.hourlyMillis?.getOrNull(nowTime.hour) ?: 0L) >= 120_000L
+                val lastSleepAlert = prefs.getLong(KEY_LAST_SLEEP_ALERT_MS, 0L)
+                if ((isScreenOn || usedThisHour) && nowMs - lastSleepAlert >= 90 * 60_000L) {
+                    val sent = showWellnessNotification(
+                        context = context,
+                        title = "🌙 Sau ${nowTime.hour}h rồi mà $userTitle vẫn chưa ngủ sao?",
+                        body = "Khuya rồi đó $userTitle, cất điện thoại sang một bên để đôi mắt nghỉ ngơi và chợp mắt sớm kẻo mai mệt nhé.",
+                        subText = "Nhắc ngủ sớm · Go",
+                        soundMode = settings.inspirationSoundMode,
+                        notifId = NOTIF_ID_WELLNESS_SLEEP
+                    )
+                    if (sent) prefs.edit().putLong(KEY_LAST_SLEEP_ALERT_MS, nowMs).apply()
+                }
+                return
+            }
+
+            // 2. High Phone Usage Alert (>= 4 hours today, cooldown 2 hours)
+            val usageMinutes = ((usageSummary?.totalMillis ?: 0L) / 60_000L).toInt()
+            val lastUsageAlert = prefs.getLong(KEY_LAST_USAGE_ALERT_MS, 0L)
+            if (usageMinutes >= 240 && nowMs - lastUsageAlert >= 2 * 60 * 60_000L) {
+                val sent = showWellnessNotification(
+                    context = context,
+                    title = "📱 Hôm nay $userTitle dùng máy hơi nhiều rồi đấy",
+                    body = "Nãy giờ $userTitle dùng điện thoại được ${usageMinutes / 60}g ${usageMinutes % 60}p rồi. Mình hạn chế bớt một chút, đặt máy xuống uống ngụm nước cho dịu mắt nhé.",
+                    subText = "Nhắc nghỉ mắt · Go",
+                    soundMode = settings.inspirationSoundMode,
+                    notifId = NOTIF_ID_WELLNESS_USAGE
+                )
+                if (sent) prefs.edit().putLong(KEY_LAST_USAGE_ALERT_MS, nowMs).apply()
+            }
+        }
+
+        fun showWellnessNotification(
+            context: Context,
+            title: String,
+            body: String,
+            subText: String,
+            soundMode: String = "SOUND_VIBRATE",
+            notifId: Int
+        ): Boolean {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) return false
+            }
+
+            ensureChannel(context)
+
+            val homeIntent = Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_OPEN_HOME_PAGE, 1)
+            }
+            val pendingIntent = PendingIntent.getActivity(
+                context,
+                notifId,
+                homeIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+
+            val builder = NotificationCompat.Builder(context, channelForSoundMode(soundMode))
+                .setSmallIcon(R.drawable.ic_notif_brand)
+                .setColor(0xFF0F6CBD.toInt())
+                .setSubText(subText)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setCategory(NotificationCompat.CATEGORY_REMINDER)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setPriority(if (soundMode == "SILENT") NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(pendingIntent)
+
+            NotificationManagerCompat.from(context).notify(notifId, builder.build())
+            return true
         }
 
         fun showSystemNotification(

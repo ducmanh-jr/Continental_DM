@@ -1,6 +1,6 @@
 {
-  "versionCode": 116,
-  "versionName": "1.1.15",
+  "versionCode": 117,
+  "versionName": "1.1.16",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Điều chỉnh giọng điệu Go tự nhiên, thân thiện và tự chủ hơn (bỏ kiểu câu \"xin phép\" cứng nhắc)\n• Lời chào đầu ngày ấm áp, hỏi thăm sinh hoạt (ăn sáng, uống nước, đọc báo) và gợi ý thẳng việc cụ thể theo khung giờ"
+  "changelog": "• Văn phong Go nhẹ nhàng, thướt tha như nữ quản gia thân cận\n• Sửa lỗi thông báo ~1 tiếng/lần (kết hợp WorkManager + AlarmManager, tránh reset hẹn giờ khi mở app & đổi ID thông báo)\n• Thêm thông báo nhắc hạn chế dùng điện thoại nhiều & nhắc đi ngủ sau 22h nếu vẫn còn thức"
 }

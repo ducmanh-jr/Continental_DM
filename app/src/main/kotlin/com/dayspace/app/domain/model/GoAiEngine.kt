@@ -148,29 +148,29 @@ object GoAiEngine {
 
         val greetingLine = when {
             isLateNight(hour, p.sleepHour, p.wakeHour) ->
-                "Chào buổi khuya $title! Đã muộn rồi, $title nhớ uống một ngụm nước ấm và gác lại màn hình sớm để giữ sức cho ngày mai nhé.\n" +
-                    "Nếu vẫn còn điều gì vương vấn trong đầu, tôi đã sẵn sàng giúp $title chốt nhanh 1 việc nhẹ cho sáng mai hoặc lưu lại một ý tưởng trước khi đi ngủ."
+                "Khuya rồi đó $title, đèn đêm cũng dịu xuống rồi. $title uống một ngụm nước ấm, buông màn hình sớm để giấc ngủ được sâu và êm nhé.\n" +
+                    "Nếu trong lòng vẫn còn vương vài đầu việc cho ngày mai, cứ nhắn nhẹ để em ghi lại giúp $title trước khi chợp mắt."
             hour == p.lowEnergyHour || hour == p.lowEnergyHour + 1 ->
-                "Chào $title! Tầm ${p.lowEnergyHour}h nhịp năng lượng thường hơi chùng xuống — $title nhớ đứng dậy vươn vai và uống thêm một ly nước nhé.\n" +
-                    "Thay vì ép mình làm việc nặng, $title có thể đọc nhanh 1 bài báo ngắn 10 phút hoặc dọn gọn 1 đầu việc nhỏ để lấy lại đà."
+                "Chào $title, tầm ${p.lowEnergyHour}h thường hơi chùng nhịp một chút. $title đứng dậy thả lỏng vai gáy và uống thêm chút nước cho tỉnh táo nhé.\n" +
+                    "Giờ này mình không cần vội, $title có thể đọc lướt một bài viết ngắn chừng 10 phút hoặc thu gọn một việc nhỏ cho nhẹ lòng."
             hour == p.peakHour || hour == p.peakHour + 1 ->
-                "Chào $title! Đã vào khung giờ vàng ${p.peakHour}h rồi — lúc này đầu óc đang sắc bén nhất, rất hợp để $title bắt tay ngay vào việc quan trọng nhất trong ngày.\n" +
-                    "Nếu $title chưa chọn được việc mở màn, tôi gợi ý $title thử dành 25 phút tập trung cho dự án chính hoặc bốc một bài toán thực tế để khởi động."
+                "Chào $title, đã sang khung giờ vàng ${p.peakHour}h rồi đấy. Lúc này tâm trí đang trong trẻo nhất, rất hợp để $title dồn tâm sức cho việc quan trọng nhất trong ngày.\n" +
+                    "Nếu chưa chọn được điểm bắt đầu, $title thử mở một phiên tập trung 25 phút cho dự án chính hoặc bốc một bài toán thực tế cùng em nhé."
             hour in 5..11 ->
-                "Chào buổi sáng $title! Sáng nay $title đã ăn sáng và uống đủ nước chưa? Nếu có thời gian, $title hãy đọc qua một bài báo công nghệ hoặc tin tức khởi nghiệp mới để nạp thêm góc nhìn nhé.\n" +
-                    "Khi đã sẵn sàng, tôi gợi ý $title chốt 1 đầu việc trọng tâm nhất cho buổi sáng để cả ngày trôi chảy."
+                "Chào buổi sáng $title, sáng nay $title đã dùng bữa và uống đủ nước chưa? Lúc thảnh thơi một chút, $title có thể đọc qua một bài báo công nghệ hay câu chuyện khởi nghiệp mới để thêm góc nhìn.\n" +
+                    "Khi đã sẵn sàng, mình cùng chọn lấy một việc trọng tâm nhất để hoàn thành êm đẹp trong sáng nay nhé."
             hour in 12..17 ->
-                "Chào buổi chiều $title! Không biết trưa nay $title đã kịp nghỉ ngơi một chút chưa? Đừng quên uống thêm nước để giữ tỉnh táo cho nửa ngày còn lại nhé.\n" +
-                    "Chiều nay $title có thể rà lại các việc sắp đến hạn, hoàn thành 1 đầu việc vừa sức hoặc dành 15 phút đọc tài liệu chuyên môn."
+                "Chào buổi chiều $title, trưa nay $title có kịp chợp mắt nghỉ một lát cho đỡ mệt không? Nhớ uống thêm chút nước để giữ nhịp tỉnh táo nhé.\n" +
+                    "Chiều nay $title có thể rà nhẹ lại những việc sắp đến hạn, xử lý một đầu việc vừa sức hoặc đọc tầm 15 phút tài liệu chuyên môn."
             else ->
-                "Chào buổi tối $title! Tối nay $title đã ăn tối và thư giãn một chút chưa? Sau một ngày dài, $title nhớ cho mắt nghỉ ngơi khỏi màn hình xen kẽ nhé.\n" +
-                    "Trước khi kết thúc ngày, tôi có thể giúp $title tổng kết nhanh những việc đã xong hôm nay hoặc chuẩn bị trước 1 mục tiêu nhỏ cho ngày mai."
+                "Chào buổi tối $title, tối nay $title dùng bữa ngon miệng chứ? Sau một ngày dài bận rộn, $title nhớ cho đôi mắt nghỉ ngơi khỏi màn hình một chút nhé.\n" +
+                    "Trước khi nghỉ ngơi, nếu muốn thì em cùng $title điểm lại nhẹ nhàng những việc đã xong hôm nay, hoặc chuẩn bị trước một bước nhỏ cho sáng mai."
         }
 
         val weekendHint = if (
             (today.dayOfWeek == DayOfWeek.SATURDAY || today.dayOfWeek == DayOfWeek.SUNDAY) &&
             p.weekendFocus.isNotBlank()
-        ) "\nCuối tuần khá thong thả, rất hợp để $title dành khoảng 30 phút cho **${p.weekendFocus}**." else ""
+        ) "\nCuối tuần khá thong dong, rất hợp để $title dành khoảng 30 phút chăm chút cho **${p.weekendFocus}**." else ""
 
         return GoChatMessage(
             id = System.currentTimeMillis(),
@@ -204,9 +204,9 @@ object GoAiEngine {
                 id = System.currentTimeMillis(),
                 isUser = false,
                 text = if (isCreateOrOpen) {
-                    "🔒 Để đảm bảo riêng tư cho $title, tôi không đọc hay can thiệp vào nội dung bên trong Nhật ký. $title chỉ cần chạm vào nút bên dưới là sẽ mở thẳng tới **Quyển vở Nhật ký** để viết ngay:"
+                    "🔒 Góc này là khoảng riêng tư của $title nên em không đọc hay chạm vào nội dung bên trong đâu. $title chạm nhẹ nút dưới đây để mở thẳng **Quyển vở Nhật ký** nhé:"
                 } else {
-                    "🔒 Để giữ sự riêng tư tuyệt đối cho $title, tôi **không truy cập dữ liệu Quyển vở Nhật ký và Nhật ký ngày** (kể cả khi đã mở khóa PIN 4 số). Tuy nhiên $title vẫn có thể mở trực tiếp ngay bên dưới:"
+                    "🔒 Để giữ trọn sự riêng tư cho $title, em **không truy cập dữ liệu Quyển vở Nhật ký và Nhật ký ngày** (kể cả khi đã mở khóa PIN 4 số). Nhưng $title cứ chạm nút bên dưới là mở thẳng được ngay:"
                 },
                 navigateTarget = GoNavigationTarget.JOURNAL,
                 quickReplies = listOf("Hôm nay tôi phải làm gì?", "Tạo mục tiêu mới")
@@ -231,7 +231,7 @@ object GoAiEngine {
                 return GoChatMessage(
                     id = System.currentTimeMillis(),
                     isUser = false,
-                    text = "🧭 Tôi đã mở sẵn lối tắt dẫn thẳng tới **${navTarget.labelVi}** cho $title rồi đây. $title chỉ cần chạm vào nút bên dưới để chuyển sang ngay mà không cần tìm thủ công:",
+                    text = "🧭 Em đã chuẩn bị sẵn lối tắt qua **${navTarget.labelVi}** ở dưới rồi, $title chạm nhẹ là tới thẳng ngay nhé:",
                     navigateTarget = navTarget
                 )
             }
@@ -249,7 +249,7 @@ object GoAiEngine {
             return GoChatMessage(
                 id = System.currentTimeMillis(),
                 isUser = false,
-                text = "⏱️ Tôi đã chuẩn bị sẵn **Phiên tập trung** cho $title với đầu việc gợi ý ngay bên dưới. $title chỉ cần chọn thời lượng phù hợp (15 hoặc 25 phút) rồi bấm **Bắt đầu ngay** để vào guồng nhé:",
+                text = "⏱️ Em đã sắp sẵn **Phiên tập trung** với đầu việc gợi ý bên dưới rồi. $title chọn 15 hay 25 phút rồi bấm **Bắt đầu ngay** để vào nhịp thật êm nhé:",
                 proposal = GoActionProposal.FocusChallenge(suggestedTitle = pendingTitle),
                 quickReplies = listOf("Sắp xếp lịch hôm nay", "Bốc ý tưởng khởi nghiệp")
             )
@@ -266,7 +266,7 @@ object GoAiEngine {
             return GoChatMessage(
                 id = System.currentTimeMillis(),
                 isUser = false,
-                text = "🎲 Tôi vừa rút ngẫu nhiên **1 bài toán thực tế** để $title tham khảo làm thử nghiệm (MVP). Nếu chưa ưng góc nhìn này, $title cứ bấm **Đổi ý tưởng** ngay trên thẻ, hoặc chuyển thẳng thành Mục tiêu để triển khai nhé:",
+                text = "🎲 Em vừa rút ngẫu nhiên **1 bài toán thực tế** để $title xem thử có dựng được bản nháp (MVP) không. Nếu chưa hợp ý, $title bấm **Đổi ý tưởng**, hoặc lưu thẳng thành Mục tiêu nhé:",
                 proposal = GoActionProposal.StartupIdeaRoulette(seedIndex = seed),
                 quickReplies = listOf("Bắt đầu tập trung 25 phút", "Sắp xếp lịch hôm nay")
             )
@@ -291,7 +291,7 @@ object GoAiEngine {
             return GoChatMessage(
                 id = System.currentTimeMillis(),
                 isUser = false,
-                text = "🎯 Tôi đã bày sẵn các câu hỏi nhanh bên dưới để $title chọn phạm vi, thời hạn và nhịp thực hiện. Xong bước này tôi sẽ đóng gói thành **Mục tiêu** hoàn chỉnh cho $title ngay:",
+                text = "🎯 Em bày sẵn vài câu hỏi nhỏ ở dưới để $title chọn phạm vi, thời hạn và nhịp thực hiện. Chọn xong là em gói gọn thành **Mục tiêu** cho $title ngay:",
                 proposal = GoActionProposal.GoalQuiz(suggestedTitle = cleanedTitle)
             )
         }
@@ -305,7 +305,7 @@ object GoAiEngine {
             return GoChatMessage(
                 id = System.currentTimeMillis(),
                 isUser = false,
-                text = "🌱 $title chọn nhanh tần suất và khung hiển thị biểu đồ ở bên dưới nhé, tôi sẽ thiết lập ngay **Thói quen** mới và gắn vào lịch theo dõi cho $title:",
+                text = "🌱 $title chọn nhẹ tần suất và khung biểu đồ ở dưới nhé, em sẽ thiết lập **Thói quen** mới để đồng hành cùng $title mỗi ngày:",
                 proposal = GoActionProposal.HabitQuiz(suggestedTitle = cleanedTitle)
             )
         }
@@ -371,11 +371,11 @@ object GoAiEngine {
         }
 
         return reply(
-            "Tôi chưa nắm hết ý của $title ở câu vừa rồi, nhưng $title có thể thử một trong các hướng sau để tôi hỗ trợ ngay:\n" +
+            "Câu vừa rồi mình chưa bắt trọn ý của $title lắm, nhưng $title thử chọn một trong mấy hướng này để mình phụ một tay nha:\n" +
                 "• **Định hướng**: *\"Tôi đang mất phương hướng, nên làm gì?\"*\n" +
                 "• **Việc & Mục tiêu**: *\"Hôm nay tôi phải làm gì?\"*, *\"Tạo mục tiêu học tập tuần tới\"*\n" +
                 "• **Cơ hội & Ý tưởng**: *\"Gợi ý cơ hội phát triển\"*\n\n" +
-                "$title cứ chọn nhanh một gợi ý bên dưới hoặc nhắn tự nhiên theo ý mình nhé.",
+                "$title cứ bấm nhanh gợi ý ở dưới hoặc nhắn tự nhiên với mình nhé.",
             quickReplies = listOf(
                 "Tôi đang mất phương hướng, nên làm gì?",
                 "Hôm nay tôi phải làm gì?",
@@ -423,11 +423,11 @@ object GoAiEngine {
         return GoChatMessage(
             id = System.currentTimeMillis(),
             isUser = false,
-            text = "Khi cảm thấy mông lung chưa rõ phương hướng, điều dễ khiến mình kẹt nhất là cố nghĩ quá xa cùng lúc. Tôi đã soạn sẵn cho $title **Lộ trình Định hướng 7 ngày** bám sát nền tảng **$fieldText** và đích đến **$goalText**:\n\n" +
-                "1. **Ngày 1–2 (Chốt 1 vấn đề thật)**: Quan sát và ghi lại đúng 3 việc khiến bản thân hoặc mọi người xung quanh thấy phiền nhất, rồi chọn **1 vấn đề nhỏ nhất**.\n" +
-                "2. **Ngày 3–5 (Làm 1 bản thử nhỏ)**: Dành khung giờ tập trung cao nhất (${p.peakHour}h) mỗi ngày 45 phút để dựng 1 giải pháp hoặc sản phẩm tối giản.\n" +
-                "3. **Ngày 6–7 (Kiểm chứng thực tế)**: Đưa cho **3 người thật** dùng thử hoặc đọc qua — phản hồi của họ chính là la bàn chỉ hướng tiếp theo.\n\n" +
-                "Tôi đã đóng gói sẵn thẻ mục tiêu **Chốt phương hướng 7 ngày** ở dưới, $title bấm **Lưu** là bắt đầu chạy ngay được:",
+            text = "Những lúc hơi mông lung chưa rõ đường đi, đừng tự ép mình phải nghĩ quá xa cùng lúc nha $title. Em phác giúp $title **Lộ trình Định hướng 7 ngày** thật nhẹ nhàng, bám sát **$fieldText** và hướng tới **$goalText**:\n\n" +
+                "1. **Ngày 1–2 (Chốt 1 vấn đề thật)**: Quan sát và ghi lại đúng 3 điều khiến mình hoặc mọi người xung quanh thấy bất tiện nhất, rồi chọn **1 việc nhỏ nhất**.\n" +
+                "2. **Ngày 3–5 (Làm 1 bản thử nhỏ)**: Tận dụng khung giờ ${p.peakHour}h mỗi ngày khoảng 45 phút để dựng 1 bản chạy thử thật gọn.\n" +
+                "3. **Ngày 6–7 (Kiểm chứng thực tế)**: Đưa cho **3 người thật** dùng thử hoặc góp ý — phản hồi của họ sẽ chỉ ra bước tiếp theo rõ ràng lắm.\n\n" +
+                "Mình gói sẵn thẻ mục tiêu **Chốt phương hướng 7 ngày** ở dưới rồi, $title bấm **Lưu** là bắt đầu được ngay:",
             proposal = GoActionProposal.CreateGoal(
                 title = "Chốt phương hướng 7 ngày ($goalText)",
                 scope = GoalScope.WEEKLY,
@@ -481,13 +481,13 @@ object GoAiEngine {
 
         when {
             isLateNight(hour, p.sleepHour, p.wakeHour) ->
-                sb.append("Đã quá giờ nghỉ ngơi thường lệ (${p.sleepHour}h) rồi đó $title. $title xem nhanh qua các đầu việc bên dưới rồi nghỉ sớm để giữ sức nhé:\n\n")
+                sb.append("Quá giờ nghỉ (${p.sleepHour}h) rồi đó $title ơi. $title lướt nhanh mấy việc bên dưới rồi đi ngủ sớm giữ sức nha:\n\n")
             hour == p.lowEnergyHour || hour == p.lowEnergyHour + 1 ->
-                sb.append("Tầm ${p.lowEnergyHour}h thường dễ xuống nhịp — tôi đã lọc trước những việc nhẹ nhàng để $title khởi động êm ái:\n\n")
+                sb.append("Tầm ${p.lowEnergyHour}h hay bị chùng nhịp lắm — mình lọc sẵn mấy việc nhẹ nhàng để $title làm từ từ cho đỡ ngán nè:\n\n")
             hour == p.peakHour || hour == p.peakHour + 1 ->
-                sb.append("Đã vào **khung giờ vàng ${p.peakHour}h** tập trung nhất của $title rồi! Đây là lúc đẹp nhất để $title dồn sức cho việc trọng tâm sau:\n\n")
+                sb.append("Vào **giờ vàng ${p.peakHour}h** rồi đó $title! Lúc này tập trung nhất ngày, $title ưu tiên xử lý việc chính bên dưới nhé:\n\n")
             else ->
-                sb.append("Tôi đã tổng hợp nhanh bức tranh công việc hôm nay và vài gợi ý thiết thực cho $title:\n\n")
+                sb.append("Mình tổng hợp nhanh mấy việc hôm nay và gợi ý nhẹ nhàng cho $title nè:\n\n")
         }
 
         if (todayEvents.isNotEmpty()) {
@@ -529,11 +529,11 @@ object GoAiEngine {
                 )
             }
         } else if (overdueTasks.isEmpty()) {
-            sb.append("Hiện danh sách việc của $title đang khá thông thoáng. Để không trôi qua khoảng thời gian đẹp này, tôi đề xuất sẵn **${suggestedTasks.size} nhiệm vụ** hợp nhất với khung giờ hiện tại:\n\n")
+            sb.append("Danh sách việc của $title đang trống trải lắm. Để ngày trôi qua đỡ phí, mình gợi ý nhẹ **${suggestedTasks.size} việc nhỏ** hợp với khung giờ này nè:\n\n")
             suggestedTasks.forEachIndexed { idx, s ->
                 sb.append("${idx + 1}. $s\n")
             }
-            sb.append("\nNếu $title thấy hợp lý với nhiệm vụ đầu tiên, cứ bấm **Lưu & Thực hiện** ngay bên dưới nhé:")
+            sb.append("\nNếu $title thấy hợp với việc đầu tiên thì bấm **Lưu & Thực hiện** ở dưới luôn nha:")
             autoTaskProposal = GoActionProposal.CreateTask(
                 title = suggestedTasks.first(),
                 priority = TaskPriority.HIGH,
@@ -546,7 +546,7 @@ object GoAiEngine {
         }
 
         if (snapshot.todayUsageMinutes >= 240) {
-            sb.append("\n\n📱 *Nhắc nhẹ*: Hôm nay $title đã dùng máy ${snapshot.todayUsageMinutes / 60}g ${snapshot.todayUsageMinutes % 60}p rồi, nhớ cho mắt nghỉ 5 phút và uống thêm ngụm nước nhé.")
+            sb.append("\n\n📱 *Nhắc nhẹ*: Hôm nay $title dùng điện thoại ${snapshot.todayUsageMinutes / 60}g ${snapshot.todayUsageMinutes % 60}p rồi đấy, $title hạn chế bớt một chút và cho mắt nghỉ 5 phút nhé.")
         }
 
         return GoChatMessage(
@@ -578,11 +578,11 @@ object GoAiEngine {
             return GoChatMessage(
                 id = System.currentTimeMillis(),
                 isUser = false,
-                text = "🎯 Hiện $title chưa có mục tiêu nào đang mở. Để bắt nhịp nhanh mà không bị ngợp, tôi gợi ý **3 hướng mục tiêu thực chiến nhất** ngay lúc này:\n" +
+                text = "🎯 Hiện $title chưa có mục tiêu nào đang mở hết. Để bắt đầu nhẹ nhàng mà vẫn ra kết quả, mình gợi ý **3 hướng thực tế** này nè:\n" +
                     "1. **Xây 1 sản phẩm nhỏ (MVP) giải quyết 1 vấn đề thực tế** (7 ngày)\n" +
                     "2. **Nâng cấp kỹ năng cốt lõi mỗi ngày 45 phút** (Tuần này)\n" +
                     "3. **Khảo sát 5 người dùng thật cho $focusLabel**\n\n" +
-                    "Tôi đã chuẩn bị sẵn mẫu mục tiêu đầu tiên kèm các bước rõ ràng, $title bấm **Lưu** để khởi động nhé:",
+                    "Mình soạn sẵn mẫu đầu tiên ở dưới rồi, $title bấm **Lưu** là bắt đầu cùng mình nhé:",
                 proposal = GoActionProposal.CreateGoal(
                     title = "Xây dựng bản thử nghiệm đầu tiên ($focusLabel)",
                     scope = GoalScope.WEEKLY,
@@ -729,7 +729,7 @@ object GoAiEngine {
         return GoChatMessage(
             id = System.currentTimeMillis(),
             isUser = false,
-            text = "✨ Tôi đã dựng sẵn thẻ mục tiêu kèm các bước hành động cụ thể và gắn lịch hiển thị lên Lịch tháng cho $title rồi. $title xem qua rồi bấm **Lưu** để bắt đầu nhé:",
+            text = "✨ Mình dựng sẵn thẻ mục tiêu kèm các bước làm và gắn lên Lịch tháng cho $title rồi nè. $title xem qua rồi bấm **Lưu** nha:",
             proposal = GoActionProposal.CreateGoal(
                 title = cleanedTitle,
                 scope = scope,
@@ -755,7 +755,7 @@ object GoAiEngine {
         return GoChatMessage(
             id = System.currentTimeMillis(),
             isUser = false,
-            text = "🌱 Tôi đã chuẩn bị sẵn thẻ thói quen mới cho $userTitle đây. Giữ đều mỗi ngày một chút sẽ tạo ra khác biệt lớn — $userTitle bấm **Lưu** để thêm vào danh sách theo dõi nhé:",
+            text = "🌱 Mình soạn sẵn thẻ thói quen mới cho $userTitle rồi nè. Cứ đều tay mỗi ngày một chút là khác biệt rõ liền — $userTitle bấm **Lưu** nha:",
             proposal = GoActionProposal.CreateHabit(title = title, chartScope = chartScope)
         )
     }
@@ -766,14 +766,14 @@ object GoAiEngine {
         val match = snapshot.habits.firstOrNull { it.id !in doneIds && lower.contains(it.title.lowercase()) }
             ?: snapshot.habits.firstOrNull { it.id !in doneIds }
             ?: return reply(
-                "🎉 Tuyệt vời quá $title ơi, tất cả thói quen hôm nay đều đã được tích hoàn thành hết rồi!\n\n$title cứ giữ vững phong độ đều đặn như vậy nhé, hôm nay phần kỷ luật coi như đã trọn vẹn.",
+                "🎉 Đỉnh quá $title ơi, nay tích hết sạch thói quen rồi nè!\n\nCứ giữ nhịp đều đặn như vậy nhé, hôm nay coi như trọn vẹn phần kỷ luật rồi đó.",
                 quickReplies = listOf("Tổng kết hôm nay", "Hôm nay tôi phải làm gì?")
             )
 
         return GoChatMessage(
             id = System.currentTimeMillis(),
             isUser = false,
-            text = "👏 Tuyệt vời! $title bấm xác nhận ngay bên dưới để tôi tích hoàn thành **${match.title}** cho hôm nay nhé, giữ chuỗi đều tay luôn nào:",
+            text = "👏 Quá ổn luôn! $title bấm xác nhận ở dưới để mình tích xong **${match.title}** cho hôm nay nha, giữ chuỗi đều tay nè:",
             proposal = GoActionProposal.CheckHabitToday(habitId = match.id, habitTitle = match.title)
         )
     }
@@ -784,14 +784,14 @@ object GoAiEngine {
         val match = pending.firstOrNull { lower.contains(it.title.lowercase()) }
             ?: pending.firstOrNull()
             ?: return reply(
-                "🎉 Hiện tại $title không còn đầu việc nào đang dang dở nữa! $title có thể tận dụng lúc rảnh này để đọc thêm 1 bài viết hay, hoặc nghỉ ngơi thư giãn một chút nhé.",
+                "🎉 Hiện tại $title chẳng còn việc nào bị kẹt nữa đâu! Tranh thủ lúc rảnh này đọc 1 bài viết hay hoặc thư giãn một chút cho thoải mái nha.",
                 quickReplies = listOf("Gợi ý cơ hội phát triển", "Bốc ý tưởng khởi nghiệp")
             )
 
         return GoChatMessage(
             id = System.currentTimeMillis(),
             isUser = false,
-            text = "🏆 Chúc mừng $title đã xử lý xong thêm một đầu việc nữa! $title bấm xác nhận bên dưới để tôi đánh dấu hoàn thành **${match.title}** nhé:",
+            text = "🏆 Ngon lành, xong thêm một việc nữa rồi! $title bấm xác nhận ở dưới để mình đánh dấu hoàn thành **${match.title}** nha:",
             proposal = GoActionProposal.CompleteTask(taskId = match.id, taskTitle = match.title)
         )
     }
@@ -815,7 +815,7 @@ object GoAiEngine {
         return GoChatMessage(
             id = System.currentTimeMillis(),
             isUser = false,
-            text = "📝 Tôi đã soạn sẵn đầu việc mới và gắn khung giờ nhắc phù hợp cho $userTitle rồi đây. $userTitle kiểm tra nhanh rồi bấm **Lưu** để đưa vào danh sách nhé:",
+            text = "📝 Mình soạn sẵn đầu việc mới với giờ nhắc hợp lý cho $userTitle rồi nè. $userTitle ngó qua rồi bấm **Lưu** nha:",
             proposal = GoActionProposal.CreateTask(title = title, priority = priority, dueAtMillis = dueMs)
         )
     }
@@ -841,7 +841,7 @@ object GoAiEngine {
         return GoChatMessage(
             id = System.currentTimeMillis(),
             isUser = false,
-            text = "📅 Tôi đã lên sẵn lịch dự kiến lúc **${"%02d:%02d".format(hour, min)} ngày ${date.dayOfMonth}/${date.monthValue}** cho $userTitle. $userTitle xem lại tên sự kiện rồi bấm **Lưu** để ghim lên Lịch nhé:",
+            text = "📅 Mình lên sẵn lịch dự kiến lúc **${"%02d:%02d".format(hour, min)} ngày ${date.dayOfMonth}/${date.monthValue}** cho $userTitle rồi nè. Kiểm tra tên sự kiện rồi bấm **Lưu** để ghim lên Lịch nhé:",
             proposal = GoActionProposal.CreateEvent(title = title, startMillis = startMs, endMillis = endMs)
         )
     }
@@ -858,7 +858,7 @@ object GoAiEngine {
         return GoChatMessage(
             id = System.currentTimeMillis(),
             isUser = false,
-            text = "💸 Tôi đã phân loại sẵn khoản chi **${formatMoney(amount)}** vào nhóm **$category** cho $userTitle rồi. $userTitle bấm **Lưu** để ghi ngay vào Sổ chi tiêu nhé:",
+            text = "💸 Mình chia sẵn khoản **${formatMoney(amount)}** vào mục **$category** cho $userTitle rồi nha. Bấm **Lưu** là vào Sổ chi tiêu ngay:",
             proposal = GoActionProposal.CreateExpense(title = cleanTitle, amount = amount, category = category)
         )
     }
@@ -872,7 +872,7 @@ object GoAiEngine {
         return GoChatMessage(
             id = System.currentTimeMillis(),
             isUser = false,
-            text = "🗒️ Tôi đã gom gọn nội dung thành thẻ ghi chú mới cho $userTitle rồi đây. $userTitle bấm **Lưu** để cất ngay vào mục Ghi chú, sau cần tra lại là thấy liền:",
+            text = "🗒️ Mình gói gọn thành thẻ ghi chú mới cho $userTitle rồi nè. Bấm **Lưu** để cất vào Ghi chú, mai mốt tìm lại là có liền:",
             proposal = GoActionProposal.CreateNote(title = title, content = content)
         )
     }
@@ -885,8 +885,8 @@ object GoAiEngine {
         val topCategory = monthExpenses.groupBy { it.category }.maxByOrNull { it.value.sumOf { e -> e.amount } }
         val topNote = topCategory?.let { "\n• Khoản chi nhiều nhất: **${it.key}** (${formatMoney(it.value.sumOf { e -> e.amount })})" } ?: ""
         return reply(
-            "💰 Trong tháng ${today.monthValue} này, $title đã chi tổng cộng **${formatMoney(total)}** qua ${monthExpenses.size} giao dịch.$topNote\n\n" +
-                "Nếu muốn ghi nhanh khoản mới phát sinh, $title cứ nhắn tự nhiên kiểu *\"Vừa ăn sáng 35k\"* hoặc *\"Vừa đổ xăng 50k\"* là tôi tự phân loại và lưu giúp ngay.",
+            "💰 Tháng ${today.monthValue} này $title đã chi tổng cộng **${formatMoney(total)}** qua ${monthExpenses.size} giao dịch.$topNote\n\n" +
+                "Lúc nào phát sinh khoản mới, $title cứ nhắn tự nhiên kiểu *\"Vừa ăn sáng 35k\"* hay *\"Đổ xăng 50k\"* là mình ghi giúp liền.",
             quickReplies = listOf("Mở sổ chi tiêu", "Hôm nay tôi phải làm gì?")
         )
     }
@@ -904,8 +904,8 @@ object GoAiEngine {
         val upcoming = snapshot.events.filter { it.startMillis in startMs until endMs }.sortedBy { it.startMillis }
         if (upcoming.isEmpty()) {
             return reply(
-                "📅 Trong ${if (daysAhead == 7L) "7 ngày tới" else "hôm nay"}, lịch của $title đang hoàn toàn trống, chưa có cuộc hẹn nào.\n\n" +
-                    "Khoảng trống này rất đẹp để $title dành cho việc học sâu, đọc thêm tài liệu hoặc đẩy tiến độ dự án cá nhân — nếu cần tôi đặt lịch nhắc giờ nào, $title cứ nhắn nhé.",
+                "📅 Trong ${if (daysAhead == 7L) "7 ngày tới" else "hôm nay"}, lịch của $title đang trống trơn, chưa có hẹn nào hết.\n\n" +
+                    "Khoảng thời gian này rất đẹp để $title học sâu, đọc thêm tài liệu hoặc đẩy tiến độ dự án cá nhân — cần hẹn giờ nào cứ nhắn mình đặt giúp nha.",
                 quickReplies = listOf("Sắp xếp lịch hôm nay", "Bắt đầu tập trung 25 phút")
             )
         }
@@ -914,7 +914,7 @@ object GoAiEngine {
             val dt = Instant.ofEpochMilli(ev.startMillis).atZone(zoneId).toLocalDateTime()
             sb.append("• `${dt.dayOfMonth}/${dt.monthValue} ${"%02d:%02d".format(dt.hour, dt.minute)}` — ${ev.title}\n")
         }
-        sb.append("\n$title nhớ xem trước giờ hẹn để chủ động chuẩn bị nhé!")
+        sb.append("\n$title nhớ để ý giờ hẹn để chuẩn bị cho thong thả nha!")
         return reply(sb.toString().trim(), quickReplies = listOf("Sắp xếp lịch hôm nay", "Hôm nay tôi phải làm gì?"))
     }
 
@@ -923,8 +923,8 @@ object GoAiEngine {
         val activeNotes = snapshot.notes.filter { !it.isTrashed }
         if (activeNotes.isEmpty()) {
             return reply(
-                "🗒️ Hiện $title chưa có ghi chú nào được lưu cả.\n\n" +
-                    "Mỗi khi chợt nảy ra ý tưởng hay hoặc đọc được câu nào tâm đắc, $title cứ nhắn *\"Ghi chú lại: ...\"* là tôi cất gọn vào kho giúp ngay.",
+                "🗒️ Hiện $title chưa lưu ghi chú nào cả.\n\n" +
+                    "Lúc nào chợt nảy ra ý hay hay đọc được câu tâm đắc, $title cứ nhắn *\"Ghi chú lại: ...\"* là mình cất gọn giúp liền.",
                 quickReplies = listOf("Bốc ý tưởng khởi nghiệp", "Hôm nay tôi phải làm gì?")
             )
         }
@@ -934,7 +934,7 @@ object GoAiEngine {
         list.take(4).forEach { n ->
             sb.append("• **${n.title}**: ${n.content.take(70).replace('\n', ' ')}\n")
         }
-        sb.append("\nNếu $title cần mở lại toàn bộ hoặc chỉnh sửa chi tiết, tôi có thể dẫn thẳng sang mục Ghi chú ngay.")
+        sb.append("\nNếu muốn xem hết hoặc sửa chi tiết thì bấm nút dưới để mình dẫn qua mục Ghi chú luôn nha.")
         return reply(sb.toString().trim(), quickReplies = listOf("Mở ghi chú", "Bốc ý tưởng khởi nghiệp"))
     }
 
@@ -953,7 +953,7 @@ object GoAiEngine {
                 "• Việc đã hoàn thành: **$doneToday** việc (còn $pendingCount việc)\n" +
                 "• Thói quen đã giữ: **$doneHabits/${snapshot.habits.size}**\n\n" +
                 "✨ *“${quote.text}”* — ${quote.author}\n\n" +
-                "Hôm nay $title đã rất nỗ lực rồi. $title nhớ uống chút nước, thả lỏng mắt và nghỉ ngơi đúng giờ để mai giữ phong độ nhé!",
+                "Hôm nay $title đã cố gắng nhiều rồi. Uống một ngụm nước ấm, thả lỏng đôi mắt rồi nghỉ ngơi sớm để mai giữ phong độ nhé!",
             quickReplies = listOf("Hôm nay tôi phải làm gì?", "Tạo mục tiêu mới")
         )
     }
@@ -965,12 +965,12 @@ object GoAiEngine {
             .firstOrNull()
         val quote = pickQuote(snapshot)
         val trick = if (pending != null) {
-            "Thử mẹo nhỏ này nhé $title: đừng tự áp lực phải làm xong trọn vẹn **“${pending.title}”**, $title chỉ cần mở ra làm đúng **2 phút** thôi. Hết 2 phút đó $title toàn quyền dừng lại và tự thưởng cho mình một tách trà hoặc 5 phút nghỉ ngơi."
+            "Thử mẹo nhỏ này cùng mình nha $title: đừng tự ép phải làm xong hết **“${pending.title}”**, $title chỉ cần mở ra làm đúng **2 phút** thôi. Hết 2 phút đó $title thích dừng lúc nào cũng được, rồi tự thưởng cho mình ngụm trà hoặc 5 phút nghỉ ngơi."
         } else {
-            "Nếu đầu óc đang hơi quá tải, $title cứ cho phép mình đứng dậy đi lại, uống một cốc nước hoặc nghe một bản nhạc 10 phút rồi quay lại với một bước thật nhẹ nhàng."
+            "Nếu đầu óc đang hơi căng, $title cứ đứng dậy đi lại, uống cốc nước hoặc nghe bài nhạc 10 phút rồi hẵng quay lại nhẹ nhàng nha."
         }
         return reply(
-            "Ngay cả những người kỷ luật nhất cũng có lúc chững nhịp mà $title.\n\n$trick\n\n✨ *“${quote.text}”* — ${quote.author}",
+            "Ai rồi cũng có lúc chững nhịp mà $title ơi, đừng tự trách mình nhé.\n\n$trick\n\n✨ *“${quote.text}”* — ${quote.author}",
             quickReplies = listOf("Hôm nay tôi phải làm gì?", "Tạo mục tiêu học tập cho tuần tới")
         )
     }
@@ -995,13 +995,13 @@ object GoAiEngine {
         return GoChatMessage(
             id = System.currentTimeMillis(),
             isUser = false,
-            text = "🚀 $intro\n\n🌟 **5 Cơ hội & Hướng đi thực tế tôi gợi ý cho $title**:\n" +
+            text = "🚀 $intro\n\n🌟 **5 Cơ hội & Hướng đi thực tế mình gợi ý cho $title nè**:\n" +
                 "1. **Micro-Tool cho sinh viên**: Tiện ích nhắc lịch thi, chia nhóm, hoặc tóm tắt PDF học tập.\n" +
                 "2. **Automation / AI Agent nhỏ**: Tự động hóa 1 việc lặp đi lặp lại cho chủ shop hoặc freelancer.\n" +
                 "3. **Extension trình duyệt / Plugin**: Giải quyết 1 lỗi khó chịu khi học code hoặc đọc tài liệu.\n" +
                 "4. **Cuộc thi Hackathon / Startup**: Tham gia để tìm đồng đội và kiểm chứng ý tưởng nhanh.\n" +
                 "5. **Dự án Open-source / Portfolio thực chiến**: Đẩy sản phẩm thật lên GitHub để tạo uy tín.\n\n" +
-                "Tôi đã soạn sẵn thẻ mục tiêu **Kiểm chứng 1 ý tưởng trong 7 ngày** bên dưới, nếu thấy hợp hướng $title bấm **Lưu** để bắt đầu nhé:",
+                "Mình soạn sẵn thẻ mục tiêu **Kiểm chứng 1 ý tưởng trong 7 ngày** ở dưới, nếu thấy hợp thì $title bấm **Lưu** nha:",
             proposal = GoActionProposal.CreateGoal(
                 title = "Kiểm chứng 1 ý tưởng sản phẩm mới",
                 scope = GoalScope.WEEKLY,

@@ -1130,7 +1130,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             val updated = transform(current)
             repo.updateSettings(updated)
             uiPrefs.edit().putBoolean("has_pin_lock", isValidSavedPin(updated.pinCode)).apply()
-            DailyNotificationManager.scheduleAll(getApplication(), updated)
+            DailyNotificationManager.scheduleAll(getApplication(), updated, forceReschedule = true)
         }
     }
 
