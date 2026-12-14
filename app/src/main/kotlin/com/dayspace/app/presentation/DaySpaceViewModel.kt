@@ -34,7 +34,13 @@ import com.dayspace.app.domain.model.CustomGestureLetter
 import com.dayspace.app.domain.model.CustomHomeSpace
 import com.dayspace.app.domain.model.CustomHomeSpaceCodec
 import com.dayspace.app.domain.model.CustomSpacePurpose
+import com.dayspace.app.domain.model.GoActionProposal
+import com.dayspace.app.domain.model.GoAiEngine
+import com.dayspace.app.domain.model.GoChatMessage
+import com.dayspace.app.domain.model.GoContextSnapshot
+import com.dayspace.app.domain.model.GoalStepItem
 import com.dayspace.app.domain.model.MainTab
+import com.dayspace.app.domain.model.toStepsJson
 import com.dayspace.app.domain.model.NotebookEntry
 import com.dayspace.app.domain.model.NotebookImageAttachment
 import com.dayspace.app.domain.model.NotebookKind
@@ -45,6 +51,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
@@ -133,6 +140,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private val _openFolder = MutableStateFlow<UtilityFolderType?>(null)
     private val _activeJournalTarget = MutableStateFlow<JournalEditorTarget?>(null)
     private val _searchQuery = MutableStateFlow("")
+    private val _goChatMessages = MutableStateFlow<List<GoChatMessage>>(emptyList())
+    val goChatMessages: StateFlow<List<GoChatMessage>> = _goChatMessages.asStateFlow()
     private val _isSearchActive = MutableStateFlow(false)
     private val _isCreateSheetOpen = MutableStateFlow(false)
     private val _isAccountSheetOpen = MutableStateFlow(false)
@@ -1138,6 +1147,116 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
                 }
             )
         }
+    }
+
+    private fun buildGoSnapshot(): GoContextSnapshot {
+        val st = uiState.value
+        return GoContextSnapshot(
+            tasks = st.tasks,
+            goals = st.goals,
+            habits = st.habits,
+            habitRecords = st.habitRecords,
+            events = st.calendarEvents,
+            notes = st.notes,
+            expenses = st.expenses,
+            home2Posts = st.feedPosts.filter { it.spaceId == 2 }
+        )
+    }
+
+    fun openGoChatIfEmpty() {
+        if (_goChatMessages.value.isEmpty()) {
+            _goChatMessages.value = listOf(GoAiEngine.buildGreeting(buildGoSnapshot()))
+        }
+    }
+
+    fun sendGoMessage(rawQuery: String) {
+        val clean = rawQuery.trim()
+        if (clean.isEmpty()) return
+        val userMsg = GoChatMessage(
+            id = System.currentTimeMillis(),
+            isUser = true,
+            text = clean
+        )
+        val replyMsg = GoAiEngine.respond(clean, buildGoSnapshot()).copy(
+            id = System.currentTimeMillis() + 1L
+        )
+        _goChatMessages.value = _goChatMessages.value + userMsg + replyMsg
+    }
+
+    fun applyGoProposal(messageId: Long, proposal: GoActionProposal) {
+        when (proposal) {
+            is GoActionProposal.CreateGoal -> {
+                val stepsJson = proposal.steps.map { GoalStepItem(title = it) }.toStepsJson()
+                saveGoal(
+                    GoalEntity(
+                        title = proposal.title,
+                        scope = proposal.scope.name,
+                        startDate = proposal.startDateMillis,
+                        endDate = proposal.endDateMillis,
+                        stepsJson = stepsJson
+                    )
+                )
+            }
+            is GoActionProposal.CreateTask -> {
+                saveTask(
+                    TaskEntity(
+                        title = proposal.title,
+                        priority = proposal.priority.name,
+                        dueDate = proposal.dueAtMillis
+                    )
+                )
+            }
+            is GoActionProposal.CompleteTask -> {
+                val target = uiState.value.tasks.firstOrNull { it.id == proposal.taskId }
+                if (target != null) {
+                    toggleTaskDone(target)
+                }
+            }
+            is GoActionProposal.CreateHabit -> {
+                saveHabit(
+                    HabitEntity(
+                        title = proposal.title,
+                        chartScope = proposal.chartScope
+                    )
+                )
+            }
+            is GoActionProposal.CheckHabitToday -> {
+                toggleHabitToday(proposal.habitId, java.time.LocalDate.now().toString(), isCurrentlyDone = false)
+            }
+            is GoActionProposal.CreateEvent -> {
+                saveEvent(
+                    CalendarEventEntity(
+                        title = proposal.title,
+                        startMillis = proposal.startMillis,
+                        endMillis = proposal.endMillis
+                    )
+                )
+            }
+            is GoActionProposal.CreateExpense -> {
+                saveExpense(
+                    ExpenseEntity(
+                        title = proposal.title,
+                        amount = proposal.amount,
+                        category = proposal.category
+                    )
+                )
+            }
+            is GoActionProposal.CreateNote -> {
+                saveNote(
+                    NoteEntity(
+                        title = proposal.title,
+                        content = proposal.content
+                    )
+                )
+            }
+        }
+        _goChatMessages.value = _goChatMessages.value.map { msg ->
+            if (msg.id == messageId) msg.copy(proposalApplied = true) else msg
+        }
+    }
+
+    fun clearGoChat() {
+        _goChatMessages.value = listOf(GoAiEngine.buildGreeting(buildGoSnapshot()))
     }
 
     fun updateJournalPinCode(rawPin: String) {

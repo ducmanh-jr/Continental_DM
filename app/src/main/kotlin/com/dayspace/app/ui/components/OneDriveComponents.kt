@@ -54,6 +54,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
@@ -132,6 +133,7 @@ fun OneDriveTopBar(
     enableAvatarTripleTap: Boolean = false,
     onAvatarTripleTap: () -> Unit = {},
     onQuickSwitchTab: (MainTab) -> Unit,
+    onAiClick: () -> Unit = {},
     onNotificationClick: () -> Unit,
     pendingNotificationCount: Int = 0,
     allMissionsCompleted: Boolean = false,
@@ -344,11 +346,67 @@ fun OneDriveTopBar(
 
         Spacer(modifier = Modifier.weight(1f))
 
+        GoAiTopBarButton(onClick = onAiClick)
+        Spacer(modifier = Modifier.width(2.dp))
+
         NotificationBellButton(
             hasUnreadInspiration = pendingNotificationCount > 0 || allMissionsCompleted,
             updateDownloadState = updateDownloadState,
             onClick = onNotificationClick
         )
+    }
+}
+
+@Composable
+private fun GoAiTopBarButton(
+    onClick: () -> Unit
+) {
+    val accentIndigo = Color(0xFF635BFF)
+    val accentCyan = Color(0xFF06B6D4)
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    val spinY = remember { Animatable(0f) }
+    val scale = remember { Animatable(1f) }
+
+    Box(contentAlignment = Alignment.Center) {
+        IconButton(
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                scope.launch {
+                    spinY.snapTo(0f)
+                    scale.snapTo(0.86f)
+                    launch { spinY.animateTo(360f, tween(480, easing = FastOutSlowInEasing)) }
+                    launch { scale.animateTo(1f, DaySpaceMotionSpecs.BouncySpring) }
+                }
+                onClick()
+            },
+            modifier = Modifier.size(36.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .graphicsLayer {
+                        rotationY = spinY.value
+                        scaleX = scale.value
+                        scaleY = scale.value
+                        cameraDistance = 8f * density
+                    }
+                    .clip(CircleShape)
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(accentIndigo.copy(alpha = 0.14f), accentCyan.copy(alpha = 0.14f))
+                        )
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.AutoAwesome,
+                    contentDescription = "Go AI",
+                    tint = accentIndigo,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+        }
     }
 }
 

@@ -151,6 +151,7 @@ import com.dayspace.app.ui.components.AnimatedCounterText
 import com.dayspace.app.ui.components.CelebrationConfettiOverlay
 import com.dayspace.app.ui.components.LocalCelebrationOrigin
 import com.dayspace.app.ui.components.DailyNotificationBriefingSheet
+import com.dayspace.app.ui.components.GoAiChatSheet
 import com.dayspace.app.ui.components.LocalReduceMotion
 import com.dayspace.app.ui.components.OneDriveBottomNav
 import com.dayspace.app.ui.components.OneDriveFloatingSearchAndFab
@@ -442,6 +443,8 @@ private fun DaySpaceUnlockedContent(
     }
     var hasUnreadInspiration by remember(todayKey) { mutableStateOf(true) }
     var showNotificationSheet by remember { mutableStateOf(false) }
+    var showGoAiSheet by remember { mutableStateOf(false) }
+    val goChatMessages by viewModel.goChatMessages.collectAsStateWithLifecycle()
     var showQuickCreateGoalDialog by remember { mutableStateOf(false) }
 
     val mainTabs = MainTab.entries
@@ -923,6 +926,10 @@ private fun DaySpaceUnlockedContent(
                             enableAvatarTripleTap = displayTab == MainTab.HOME && state.activeHomePage != 1,
                             onAvatarTripleTap = { viewModel.setActiveHomePage(1) },
                             onQuickSwitchTab = { navigateToTab(it) },
+                            onAiClick = {
+                                viewModel.openGoChatIfEmpty()
+                                showGoAiSheet = true
+                            },
                             onNotificationClick = {
                                 hasUnreadInspiration = false
                                 showNotificationSheet = true
@@ -1237,6 +1244,20 @@ private fun DaySpaceUnlockedContent(
                 viewModel.openNotebook(NotebookKind.JOURNAL)
             },
             onDismiss = { pendingJournalPinPrompt = false }
+        )
+    }
+
+    if (allowDialogs && showGoAiSheet) {
+        GoAiChatSheet(
+            messages = goChatMessages,
+            onDismiss = { showGoAiSheet = false },
+            onSendMessage = { viewModel.sendGoMessage(it) },
+            onApplyProposal = { msgId, proposal -> viewModel.applyGoProposal(msgId, proposal) },
+            onSaveReplyToNote = { content ->
+                val title = content.lines().firstOrNull()?.take(40).orEmpty().ifBlank { "Ghi chú từ Go" }
+                viewModel.saveNote(NoteEntity(title = title, content = content))
+            },
+            onClearChat = { viewModel.clearGoChat() }
         )
     }
 

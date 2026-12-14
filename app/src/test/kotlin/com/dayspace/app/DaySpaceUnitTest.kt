@@ -51,6 +51,9 @@ import com.dayspace.app.presentation.screens.buildHomeFeedEntries
 import com.dayspace.app.presentation.screens.buildMonthCalendarCells
 import com.dayspace.app.presentation.screens.formatHomeRelativeTime
 import androidx.compose.ui.graphics.Color
+import com.dayspace.app.domain.model.GoActionProposal
+import com.dayspace.app.domain.model.GoAiEngine
+import com.dayspace.app.domain.model.GoContextSnapshot
 import com.dayspace.app.domain.model.MotivationalQuotes
 import com.dayspace.app.domain.model.QuoteCategory
 import com.dayspace.app.ui.components.FeedMediaLayoutStyle
@@ -330,6 +333,40 @@ class DaySpaceUnitTest {
         val slotQuote = MotivationalQuotes.quoteForSlot(dayOfYear = 15, slotIndex = 2)
         assertTrue(slotQuote.text.isNotBlank())
         assertTrue(slotQuote.author.isNotBlank())
+    }
+
+    @Test
+    fun goAiEngine_handlesTasksGoalsCreateProposalAndJournalPrivacy() {
+        val zone = ZoneId.of("UTC")
+        val now = java.time.LocalDateTime.of(2026, 12, 14, 22, 0)
+        val snapshot = GoContextSnapshot(
+            tasks = listOf(
+                TaskEntity(id = 1L, title = "Ôn tập cấu trúc dữ liệu", status = TaskStatus.TODO.name, priority = TaskPriority.HIGH.name)
+            ),
+            goals = listOf(
+                GoalEntity(id = 2L, title = "Xây dựng MVP khởi nghiệp", scope = GoalScope.WEEKLY.name, progressPercent = 40)
+            )
+        )
+
+        val tasksReply = GoAiEngine.respond("Hôm nay tôi phải làm gì?", snapshot, now, zone)
+        assertTrue(tasksReply.text.contains("Ôn tập cấu trúc dữ liệu"))
+
+        val goalQueryReply = GoAiEngine.respond("Mục tiêu hôm nay của tôi là gì?", snapshot, now, zone)
+        assertTrue(goalQueryReply.text.contains("Xây dựng MVP khởi nghiệp"))
+
+        val createGoalReply = GoAiEngine.respond("Tôi muốn tạo mục tiêu học tập cho tuần tới", snapshot, now, zone)
+        val proposal = createGoalReply.proposal as? GoActionProposal.CreateGoal
+        assertTrue(proposal != null)
+        assertEquals(GoalScope.WEEKLY, proposal!!.scope)
+        assertTrue(proposal.steps.size >= 3)
+
+        val expenseReply = GoAiEngine.respond("Vừa ăn sáng 35k", snapshot, now, zone)
+        val expProposal = expenseReply.proposal as? GoActionProposal.CreateExpense
+        assertTrue(expProposal != null)
+        assertEquals(35000.0, expProposal!!.amount, 0.01)
+
+        val privacyReply = GoAiEngine.respond("Đọc nhật ký của tôi hôm nay", snapshot, now, zone)
+        assertTrue(privacyReply.text.contains("không được phép đọc"))
     }
 
     @Test

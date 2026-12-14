@@ -1,6 +1,6 @@
 {
-  "versionCode": 106,
-  "versionName": "1.1.5",
+  "versionCode": 107,
+  "versionName": "1.1.6",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Bảo mật Nhật ký: gỡ bỏ mọi nội dung liên quan đến Nhật ký khỏi phần thông báo & thông báo đẩy\n• Thêm tùy chọn Đặt mật khẩu Nhật ký (4 số) trong phần Tôi, dùng màn hình nhập PIN 4 số giống màn hình khóa chính\n• Khi ở tab Không gian và kéo dấu + sang trái để mở Nhật ký sẽ yêu cầu nhập mã PIN 4 số nếu đã thiết lập"
+  "changelog": "• Ra mắt Trợ lý AI cá nhân Go (100% Offline) với icon 3D cạnh nút chuông thông báo\n• Giao diện Chatbot tinh giản: hỏi đáp \"Hôm nay tôi phải làm gì?\", \"Mục tiêu hôm nay là gì?\", \"Lịch hôm nay / tuần tới\", \"Tổng kết hôm nay\"\n• Tạo nhanh Mục tiêu (kèm 3–5 bước thực hiện), Việc làm, Thói quen, Lịch, Chi tiêu, Ghi chú ngay trong chat với thẻ xác nhận Lưu\n• Cá nhân hóa theo nhịp sinh hoạt & mẹo tâm lý vượt trì hoãn, tuyệt đối không truy cập dữ liệu Nhật ký"
 }
