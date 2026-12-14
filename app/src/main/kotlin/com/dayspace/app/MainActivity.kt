@@ -445,6 +445,7 @@ private fun DaySpaceUnlockedContent(
     var showNotificationSheet by remember { mutableStateOf(false) }
     var showGoAiSheet by remember { mutableStateOf(false) }
     val goChatMessages by viewModel.goChatMessages.collectAsStateWithLifecycle()
+    val goProfile by viewModel.goProfile.collectAsStateWithLifecycle()
     var showQuickCreateGoalDialog by remember { mutableStateOf(false) }
 
     val mainTabs = MainTab.entries
@@ -1250,6 +1251,8 @@ private fun DaySpaceUnlockedContent(
     if (allowDialogs && showGoAiSheet) {
         GoAiChatSheet(
             messages = goChatMessages,
+            profile = goProfile,
+            onUpdateProfile = { viewModel.updateGoProfile(it) },
             onDismiss = { showGoAiSheet = false },
             onSendMessage = { viewModel.sendGoMessage(it) },
             onApplyProposal = { msgId, proposal -> viewModel.applyGoProposal(msgId, proposal) },

@@ -45,14 +45,16 @@ import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,6 +62,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -77,12 +80,16 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.dayspace.app.domain.model.GoActionProposal
 import com.dayspace.app.domain.model.GoChatMessage
 import com.dayspace.app.domain.model.GoNavigationTarget
+import com.dayspace.app.domain.model.GoUserProfile
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import java.time.Instant
@@ -93,6 +100,8 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun GoAiChatSheet(
     messages: List<GoChatMessage>,
+    profile: GoUserProfile = GoUserProfile(),
+    onUpdateProfile: (GoUserProfile) -> Unit = {},
     onDismiss: () -> Unit,
     onSendMessage: (String) -> Unit,
     onApplyProposal: (messageId: Long, proposal: GoActionProposal) -> Unit,
@@ -103,6 +112,7 @@ fun GoAiChatSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
     var inputText by remember { mutableStateOf("") }
+    var showProfileDialog by remember { mutableStateOf(false) }
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val accentIndigo = if (isDark) Color(0xFF8B85FF) else Color(0xFF635BFF)
     val softLavender = if (isDark) Color(0xFF252340) else Color(0xFFF1EFFF)
@@ -173,12 +183,21 @@ fun GoAiChatSheet(
                         )
                     }
                 }
-                IconButton(onClick = onClearChat) {
-                    Icon(
-                        imageVector = Icons.Filled.DeleteSweep,
-                        contentDescription = "Xóa cuộc trò chuyện",
-                        tint = DaySpaceTheme.colors.textSecondary
-                    )
+                Row {
+                    IconButton(onClick = { showProfileDialog = true }) {
+                        Icon(
+                            imageVector = Icons.Filled.Tune,
+                            contentDescription = "Hồ sơ riêng cho Go",
+                            tint = DaySpaceTheme.colors.textSecondary
+                        )
+                    }
+                    IconButton(onClick = onClearChat) {
+                        Icon(
+                            imageVector = Icons.Filled.DeleteSweep,
+                            contentDescription = "Xóa cuộc trò chuyện",
+                            tint = DaySpaceTheme.colors.textSecondary
+                        )
+                    }
                 }
             }
 
@@ -394,6 +413,139 @@ fun GoAiChatSheet(
             }
         }
     }
+
+    if (showProfileDialog) {
+        GoProfileEditorDialog(
+            initial = profile,
+            onDismiss = { showProfileDialog = false },
+            onSave = { updated ->
+                onUpdateProfile(updated)
+                showProfileDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun GoProfileEditorDialog(
+    initial: GoUserProfile,
+    onDismiss: () -> Unit,
+    onSave: (GoUserProfile) -> Unit
+) {
+    var userTitle by remember(initial) { mutableStateOf(initial.userTitle) }
+    var focusField by remember(initial) { mutableStateOf(initial.focusField) }
+    var mainGoal by remember(initial) { mutableStateOf(initial.mainGoal) }
+    var weekendFocus by remember(initial) { mutableStateOf(initial.weekendFocus) }
+    var wakeHour by remember(initial) { mutableIntStateOf(initial.wakeHour) }
+    var sleepHour by remember(initial) { mutableIntStateOf(initial.sleepHour) }
+    var peakHour by remember(initial) { mutableIntStateOf(initial.peakHour) }
+    var lowEnergyHour by remember(initial) { mutableIntStateOf(initial.lowEnergyHour) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Hồ sơ riêng cho Go (Mã hóa AES)") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Lưu cục bộ & mã hóa bằng Android Keystore trên máy này, không đẩy lên GitHub.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DaySpaceTheme.colors.textSecondary
+                )
+                OutlinedTextField(
+                    value = userTitle,
+                    onValueChange = { userTitle = it },
+                    label = { Text("Cách Go gọi bạn") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = focusField,
+                    onValueChange = { focusField = it },
+                    label = { Text("Chuyên môn / Lĩnh vực") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = mainGoal,
+                    onValueChange = { mainGoal = it },
+                    label = { Text("Đích đến trọng tâm") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = weekendFocus,
+                    onValueChange = { weekendFocus = it },
+                    label = { Text("Việc ưu tiên cuối tuần") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = wakeHour.toString(),
+                        onValueChange = { v -> wakeHour = v.filter { it.isDigit() }.toIntOrNull()?.coerceIn(0, 23) ?: wakeHour },
+                        label = { Text("Giờ dậy") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = sleepHour.toString(),
+                        onValueChange = { v -> sleepHour = v.filter { it.isDigit() }.toIntOrNull()?.coerceIn(0, 23) ?: sleepHour },
+                        label = { Text("Giờ ngủ") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = peakHour.toString(),
+                        onValueChange = { v -> peakHour = v.filter { it.isDigit() }.toIntOrNull()?.coerceIn(0, 23) ?: peakHour },
+                        label = { Text("Giờ hiệu quả") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = lowEnergyHour.toString(),
+                        onValueChange = { v -> lowEnergyHour = v.filter { it.isDigit() }.toIntOrNull()?.coerceIn(0, 23) ?: lowEnergyHour },
+                        label = { Text("Giờ dễ mệt") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSave(
+                        GoUserProfile(
+                            userTitle = userTitle.trim().ifBlank { "cậu chủ" },
+                            focusField = focusField.trim(),
+                            mainGoal = mainGoal.trim(),
+                            wakeHour = wakeHour,
+                            sleepHour = sleepHour,
+                            peakHour = peakHour,
+                            lowEnergyHour = lowEnergyHour,
+                            weekendFocus = weekendFocus.trim()
+                        )
+                    )
+                }
+            ) {
+                Text("Lưu mã hóa")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Hủy")
+            }
+        }
+    )
 }
 
 @Composable

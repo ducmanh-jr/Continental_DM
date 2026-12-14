@@ -9,3 +9,6 @@
 .cxx
 .DS_Store
 local.properties
+
+# Private AI profile
+.agents/ai-profile.md

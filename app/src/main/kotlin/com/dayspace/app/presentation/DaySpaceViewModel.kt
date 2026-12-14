@@ -21,6 +21,7 @@ import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.data.notification.DailyNotificationManager
 import com.dayspace.app.data.repository.DaySpaceRepository
+import com.dayspace.app.data.storage.GoProfileStorage
 import com.dayspace.app.data.storage.ImageCropSpec
 import com.dayspace.app.data.storage.NotebookBookData
 import com.dayspace.app.data.storage.NotebookStorage
@@ -38,6 +39,7 @@ import com.dayspace.app.domain.model.GoActionProposal
 import com.dayspace.app.domain.model.GoAiEngine
 import com.dayspace.app.domain.model.GoChatMessage
 import com.dayspace.app.domain.model.GoContextSnapshot
+import com.dayspace.app.domain.model.GoUserProfile
 import com.dayspace.app.domain.model.GoalStepItem
 import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.domain.model.toStepsJson
@@ -142,6 +144,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private val _searchQuery = MutableStateFlow("")
     private val _goChatMessages = MutableStateFlow<List<GoChatMessage>>(emptyList())
     val goChatMessages: StateFlow<List<GoChatMessage>> = _goChatMessages.asStateFlow()
+    private val _goProfile = MutableStateFlow(GoProfileStorage.load(application))
+    val goProfile: StateFlow<GoUserProfile> = _goProfile.asStateFlow()
     private val _isSearchActive = MutableStateFlow(false)
     private val _isCreateSheetOpen = MutableStateFlow(false)
     private val _isAccountSheetOpen = MutableStateFlow(false)
@@ -1152,6 +1156,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private fun buildGoSnapshot(): GoContextSnapshot {
         val st = uiState.value
         return GoContextSnapshot(
+            profile = _goProfile.value,
             tasks = st.tasks,
             goals = st.goals,
             habits = st.habits,
@@ -1161,6 +1166,12 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             expenses = st.expenses,
             home2Posts = st.feedPosts.filter { it.spaceId == 2 }
         )
+    }
+
+    fun updateGoProfile(profile: GoUserProfile) {
+        _goProfile.value = profile
+        GoProfileStorage.save(getApplication(), profile)
+        _goChatMessages.value = listOf(GoAiEngine.buildGreeting(buildGoSnapshot()))
     }
 
     fun openGoChatIfEmpty() {

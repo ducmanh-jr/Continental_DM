@@ -380,6 +380,10 @@ class DaySpaceUnitTest {
         val opportunities = GoAiEngine.respond("Gợi ý cơ hội khởi nghiệp hôm nay", emptySnapshot, now, zone)
         assertTrue(opportunities.proposal is GoActionProposal.CreateGoal)
         assertTrue(opportunities.text.contains("Micro-Tool"))
+
+        val directionReply = GoAiEngine.respond("Tôi đang mất phương hướng, nên làm gì?", emptySnapshot, now, zone)
+        assertTrue(directionReply.proposal is GoActionProposal.CreateGoal)
+        assertTrue(directionReply.text.contains("Lộ trình Định hướng 7 ngày"))
     }
 
     @Test

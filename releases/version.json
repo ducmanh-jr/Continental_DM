@@ -1,6 +1,6 @@
 {
-  "versionCode": 110,
-  "versionName": "1.1.9",
+  "versionCode": 111,
+  "versionName": "1.1.10",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Nâng cấp ngữ điệu Quản gia trang trọng cho Go (Dạ thưa cậu chủ / Xin phép cậu chủ) theo phong cách cố vấn chủ động đề xuất"
+  "changelog": "• Bổ sung Lộ trình Định hướng 7 ngày (3 bước rõ ràng + thẻ Mục tiêu 1 chạm) khi cậu chủ thấy mông lung, chưa rõ phương hướng\n• Tách hoàn toàn hồ sơ cá nhân ra khỏi mã nguồn: lưu cục bộ trên điện thoại và mã hóa AES-256-GCM qua Android Keystore (giữ nguyên qua các lần cập nhật app, không lộ lên GitHub)"
 }
