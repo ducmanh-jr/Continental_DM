@@ -355,10 +355,13 @@ class DaySpaceUnitTest {
         assertTrue(goalQueryReply.text.contains("Xây dựng MVP khởi nghiệp"))
 
         val createGoalReply = GoAiEngine.respond("Tôi muốn tạo mục tiêu học tập cho tuần tới", snapshot, now, zone)
-        val proposal = createGoalReply.proposal as? GoActionProposal.CreateGoal
-        assertTrue(proposal != null)
-        assertEquals(GoalScope.WEEKLY, proposal!!.scope)
-        assertTrue(proposal.steps.size >= 3)
+        assertTrue(createGoalReply.proposal is GoActionProposal.GoalQuiz)
+
+        val createHabitReply = GoAiEngine.respond("Tạo thói quen đọc sách", snapshot, now, zone)
+        assertTrue(createHabitReply.proposal is GoActionProposal.HabitQuiz)
+
+        val journalReply = GoAiEngine.respond("Mở nhật ký của tôi", snapshot, now, zone)
+        assertEquals(com.dayspace.app.domain.model.GoNavigationTarget.JOURNAL, journalReply.navigateTarget)
 
         val expenseReply = GoAiEngine.respond("Vừa ăn sáng 35k", snapshot, now, zone)
         val expProposal = expenseReply.proposal as? GoActionProposal.CreateExpense

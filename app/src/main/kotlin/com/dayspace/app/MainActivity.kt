@@ -1256,6 +1256,14 @@ private fun DaySpaceUnlockedContent(
             onDismiss = { showGoAiSheet = false },
             onSendMessage = { viewModel.sendGoMessage(it) },
             onApplyProposal = { msgId, proposal -> viewModel.applyGoProposal(msgId, proposal) },
+            onStartFocusMinutes = { focusTitle, mins ->
+                showGoAiSheet = false
+                viewModel.startFocusSession(
+                    task = com.dayspace.app.data.database.TaskEntity(title = focusTitle),
+                    durationMinutes = mins,
+                    isStopwatch = false
+                )
+            },
             onNavigate = { target ->
                 showGoAiSheet = false
                 when (target) {
@@ -1282,6 +1290,10 @@ private fun DaySpaceUnlockedContent(
                     com.dayspace.app.domain.model.GoNavigationTarget.NOTES -> {
                         viewModel.openFolder(UtilityFolderType.NOTES)
                         navigateToTab(MainTab.FILES)
+                    }
+                    com.dayspace.app.domain.model.GoNavigationTarget.JOURNAL -> {
+                        navigateToTab(MainTab.FILES)
+                        openJournalWithPinCheck()
                     }
                     com.dayspace.app.domain.model.GoNavigationTarget.HOME_2 -> {
                         viewModel.setActiveHomePage(2)

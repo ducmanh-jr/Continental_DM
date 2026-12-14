@@ -37,12 +37,28 @@ enum class GoNavigationTarget(val labelVi: String) {
     TASKS("Việc làm"),
     EXPENSES("Sổ chi tiêu"),
     NOTES("Ghi chú"),
+    JOURNAL("Nhật ký"),
     HOME_2("Trang hai"),
     SPACE("Không gian"),
     PHOTOS("Bộ sưu tập")
 }
 
 sealed interface GoActionProposal {
+    data class GoalQuiz(
+        val suggestedTitle: String = ""
+    ) : GoActionProposal
+
+    data class HabitQuiz(
+        val suggestedTitle: String = ""
+    ) : GoActionProposal
+
+    data class FocusChallenge(
+        val suggestedTitle: String = "Phiên tập trung sâu"
+    ) : GoActionProposal
+
+    data class StartupIdeaRoulette(
+        val seedIndex: Int = 0
+    ) : GoActionProposal
     data class CreateGoal(
         val title: String,
         val scope: GoalScope,
@@ -175,11 +191,19 @@ object GoAiEngine {
         val todayKey = today.toString()
         val title = snapshot.profile.userTitle.ifBlank { "cậu chủ" }
 
-        // 0. Hard privacy boundary: NEVER read or access Journal
+        // 0. Hard privacy boundary for Journal: never read, but provide direct shortcut to open it
         if (containsAny(lower, "nhật ký", "nhat ky", "journal", "quyển vở nhật ký")) {
-            return reply(
-                "🔒 Thưa $title, vì nguyên tắc bảo mật tuyệt đối, tôi **xin phép không truy cập dữ liệu Quyển vở Nhật ký và Nhật ký ngày** (kể cả khi đã mở khóa PIN 4 số).\n\nXin mời $title mở trực tiếp tại tab **Không gian**; còn mọi việc định hướng, lập kế hoạch và quản lý công việc, tôi xin hết lòng phục vụ ạ.",
-                quickReplies = listOf("Hôm nay tôi phải làm gì?", "Tôi đang mất phương hướng, nên làm gì?")
+            val isCreateOrOpen = containsAny(lower, "tạo", "viết", "mở", "ghi", "đi tới", "vào")
+            return GoChatMessage(
+                id = System.currentTimeMillis(),
+                isUser = false,
+                text = if (isCreateOrOpen) {
+                    "🔒 Dạ thưa $title, để bảo mật tôi không đọc nội dung Nhật ký. Xin mời $title chạm nút bên dưới để đi tới thẳng **Quyển vở Nhật ký** ạ:"
+                } else {
+                    "🔒 Thưa $title, vì nguyên tắc bảo mật tuyệt đối, tôi **xin phép không truy cập dữ liệu Quyển vở Nhật ký và Nhật ký ngày** (kể cả khi đã mở khóa PIN 4 số). Mời $title mở trực tiếp bên dưới ạ:"
+                },
+                navigateTarget = GoNavigationTarget.JOURNAL,
+                quickReplies = listOf("Hôm nay tôi phải làm gì?", "Tạo mục tiêu mới")
             )
         }
 
@@ -212,6 +236,36 @@ object GoAiEngine {
             return handleDirectionBlueprint(snapshot, today, zoneId)
         }
 
+        // 1b. Focus / Deep Work Challenge ("tập trung", "pomodoro", "15 phút", "25 phút", "thử thách")
+        if (containsAny(lower, "tập trung", "pomodoro", "deep work", "15 phút", "25 phút", "thử thách")) {
+            val pendingTitle = snapshot.tasks.firstOrNull { it.status != TaskStatus.DONE.name }?.title
+                ?: "Nghiên cứu & thực hành ${snapshot.profile.focusField.ifBlank { "dự án" }}"
+            return GoChatMessage(
+                id = System.currentTimeMillis(),
+                isUser = false,
+                text = "⏱️ Dạ thưa $title, tôi đã chuẩn bị sẵn **Phiên tập trung** cho $title. Xin mời chọn thời lượng và bấm **Bắt đầu ngay** ạ:",
+                proposal = GoActionProposal.FocusChallenge(suggestedTitle = pendingTitle),
+                quickReplies = listOf("Sắp xếp lịch hôm nay", "Bốc ý tưởng khởi nghiệp")
+            )
+        }
+
+        // 1c. Daily Timeblock Planner ("sắp xếp lịch", "lập lịch hôm nay", "chia giờ")
+        if (containsAny(lower, "sắp xếp", "chia giờ", "lập lịch hôm nay", "thời khóa biểu")) {
+            return handleDailyTimeblock(snapshot, now, zoneId)
+        }
+
+        // 1d. Startup Idea Roulette ("bốc ý tưởng", "cho tôi 1 bài toán", "ý tưởng mới")
+        if (containsAny(lower, "bốc ý tưởng", "bài toán", "ý tưởng mới", "quay ý tưởng")) {
+            val seed = (System.currentTimeMillis() / 1000L).toInt()
+            return GoChatMessage(
+                id = System.currentTimeMillis(),
+                isUser = false,
+                text = "🎲 Dạ thưa $title, tôi xin rút ngẫu nhiên **1 bài toán thực tế** để $title cân nhắc dựng thử nghiệm (MVP). Cậu chủ có thể bấm **Đổi ý tưởng** ngay trên thẻ hoặc tạo thành Mục tiêu ạ:",
+                proposal = GoActionProposal.StartupIdeaRoulette(seedIndex = seed),
+                quickReplies = listOf("Bắt đầu tập trung 25 phút", "Sắp xếp lịch hôm nay")
+            )
+        }
+
         // 2. Procrastination / Boredom / Motivation
         if (containsAny(lower, "chán", "nản", "lười", "mệt", "không muốn làm", "trì hoãn", "động lực", "câu nói hay")) {
             return handleMotivationAndAntiProcrastination(snapshot)
@@ -222,14 +276,32 @@ object GoAiEngine {
             return handleOpportunitiesAndStartup(snapshot, now, zoneId)
         }
 
-        // 4. Create Goal
+        // 4. Create Goal -> Interactive Q&A builder
         if (containsAny(lower, "tạo mục tiêu", "lập mục tiêu", "đặt mục tiêu", "thêm mục tiêu")) {
-            return handleCreateGoalIntent(query, lower, snapshot.profile, today, zoneId)
+            val cleanedTitle = query
+                .replace(Regex("(?i)(tôi muốn|hãy|giúp tôi|tạo mục tiêu|lập mục tiêu|đặt mục tiêu|thêm mục tiêu|mới)"), "")
+                .trim()
+                .replaceFirstChar { it.uppercase() }
+            return GoChatMessage(
+                id = System.currentTimeMillis(),
+                isUser = false,
+                text = "🎯 Dạ thưa $title, xin mời chọn nhanh các đáp án bên dưới để tôi tạo ngay **Mục tiêu** chuẩn xác nhất cho $title ạ:",
+                proposal = GoActionProposal.GoalQuiz(suggestedTitle = cleanedTitle)
+            )
         }
 
-        // 5. Create Habit
+        // 5. Create Habit -> Interactive Q&A builder
         if (containsAny(lower, "tạo thói quen", "thêm thói quen", "xây dựng thói quen")) {
-            return handleCreateHabitIntent(query, lower, title)
+            val cleanedTitle = query
+                .replace(Regex("(?i)(tôi muốn|hãy|giúp tôi|tạo thói quen|thêm thói quen|xây dựng thói quen|mới)"), "")
+                .trim()
+                .replaceFirstChar { it.uppercase() }
+            return GoChatMessage(
+                id = System.currentTimeMillis(),
+                isUser = false,
+                text = "🌱 Dạ thưa $title, xin mời chọn nhanh các đáp án bên dưới để tôi tạo ngay **Thói quen** mới cho $title ạ:",
+                proposal = GoActionProposal.HabitQuiz(suggestedTitle = cleanedTitle)
+            )
         }
 
         // 6. Check / Tick Habit today
@@ -302,6 +374,30 @@ object GoAiEngine {
                 "Hôm nay tôi phải làm gì?",
                 "Gợi ý cơ hội phát triển"
             )
+        )
+    }
+
+    private fun handleDailyTimeblock(
+        snapshot: GoContextSnapshot,
+        now: LocalDateTime,
+        zoneId: ZoneId
+    ): GoChatMessage {
+        val p = snapshot.profile
+        val title = p.userTitle.ifBlank { "cậu chủ" }
+        val fieldText = p.focusField.ifBlank { "chuyên môn" }
+        val topTask = snapshot.tasks.firstOrNull { it.status != TaskStatus.DONE.name }?.title ?: "Thực hành $fieldText"
+        val planText = "🗓️ **Lịch trình đề xuất hôm nay cho $title**:\n\n" +
+            "• `${"%02d:00".format(p.wakeHour)}` — Khởi động ngày mới, uống nước & xem 1 việc trọng tâm\n" +
+            "• `${"%02d:00".format(p.lowEnergyHour)}` — Khung giờ dễ mệt: chỉ đọc nhẹ 15 phút hoặc dọn ghi chú\n" +
+            "• `15:00` — Xử lý **$topTask**\n" +
+            "• `${"%02d:00".format(p.peakHour)}` — **Giờ vàng tập trung**: học sâu / xây sản phẩm 45 phút\n" +
+            "• `${"%02d:00".format(p.sleepHour)}` — Nghỉ ngơi đúng giờ để giữ nhịp ngày mai"
+        return GoChatMessage(
+            id = System.currentTimeMillis(),
+            isUser = false,
+            text = planText,
+            proposal = GoActionProposal.FocusChallenge(suggestedTitle = topTask),
+            quickReplies = listOf("Bốc ý tưởng khởi nghiệp", "Tạo mục tiêu mới")
         )
     }
 
