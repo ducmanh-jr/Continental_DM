@@ -2,11 +2,16 @@ package com.dayspace.app.data.storage
 
 import android.content.Context
 import androidx.core.content.edit
+import com.dayspace.app.domain.model.MoodCheckInEntry
+import com.dayspace.app.domain.model.MoodQuadrant
 import com.dayspace.app.domain.model.MysteryChestReward
 import com.dayspace.app.domain.model.MysteryRewardType
 import com.dayspace.app.domain.model.SanctuaryBloom
 import com.dayspace.app.domain.model.SanctuarySpecies
 import com.dayspace.app.domain.model.TimeCapsuleEntry
+import com.dayspace.app.domain.model.UlyssesPact
+import com.dayspace.app.domain.model.UlyssesPactStatus
+import com.dayspace.app.domain.model.UlyssesPactType
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -17,7 +22,12 @@ data class ApexUserState(
     val claimedChestDates: Set<String> = emptySet(),
     val lastChestReward: MysteryChestReward? = null,
     val timeCapsules: List<TimeCapsuleEntry> = emptyList(),
-    val sanctuaryBlooms: List<SanctuaryBloom> = emptyList()
+    val sanctuaryBlooms: List<SanctuaryBloom> = emptyList(),
+    val morningEnergyByDate: Map<String, Int> = emptyMap(),
+    val ulyssesPacts: List<UlyssesPact> = emptyList(),
+    val moodLogs: List<MoodCheckInEntry> = emptyList(),
+    val phoenixRecoveredDates: Set<String> = emptySet(),
+    val activeTemptationReward: String = ""
 )
 
 data class WidgetSnapshotData(
@@ -100,13 +110,69 @@ object ApexBehavioralStorage {
             )
         }
 
+        val morningEnergy = mutableMapOf<String, Int>()
+        val energyObj = json.optJSONObject("morningEnergyByDate")
+        if (energyObj != null) {
+            energyObj.keys().forEach { k ->
+                morningEnergy[k] = energyObj.optInt(k, 0).coerceIn(-1, 1)
+            }
+        }
+
+        val pacts = mutableListOf<UlyssesPact>()
+        val pactArr = json.optJSONArray("ulyssesPacts") ?: JSONArray()
+        for (i in 0 until pactArr.length()) {
+            val obj = pactArr.optJSONObject(i) ?: continue
+            val type = runCatching {
+                UlyssesPactType.valueOf(obj.optString("type", UlyssesPactType.STREAK_3D.name))
+            }.getOrDefault(UlyssesPactType.STREAK_3D)
+            val status = runCatching {
+                UlyssesPactStatus.valueOf(obj.optString("status", UlyssesPactStatus.ACTIVE.name))
+            }.getOrDefault(UlyssesPactStatus.ACTIVE)
+            pacts += UlyssesPact(
+                id = obj.optString("id", "pact_$i"),
+                type = type,
+                stakeXp = obj.optInt("stakeXp", 50),
+                rewardXp = obj.optInt("rewardXp", 100),
+                startDateKey = obj.optString("startDateKey", ""),
+                endDateKey = obj.optString("endDateKey", ""),
+                status = status
+            )
+        }
+
+        val moods = mutableListOf<MoodCheckInEntry>()
+        val moodArr = json.optJSONArray("moodLogs") ?: JSONArray()
+        for (i in 0 until moodArr.length()) {
+            val obj = moodArr.optJSONObject(i) ?: continue
+            val quadrant = runCatching {
+                MoodQuadrant.valueOf(obj.optString("quadrant", MoodQuadrant.LOW_PLEASANT.name))
+            }.getOrDefault(MoodQuadrant.LOW_PLEASANT)
+            moods += MoodCheckInEntry(
+                id = obj.optString("id", "mood_$i"),
+                dateKey = obj.optString("dateKey", ""),
+                emotionId = obj.optString("emotionId", "calm"),
+                quadrant = quadrant,
+                timestampMillis = obj.optLong("timestampMillis", 0L)
+            )
+        }
+
+        val phoenixDates = mutableSetOf<String>()
+        val phoenixArr = json.optJSONArray("phoenixRecoveredDates") ?: JSONArray()
+        for (i in 0 until phoenixArr.length()) {
+            phoenixArr.optString(i).takeIf { it.isNotBlank() }?.let(phoenixDates::add)
+        }
+
         return ApexUserState(
             bonusXp = json.optInt("bonusXp", 0).coerceAtLeast(0),
             bonusShields = json.optInt("bonusShields", 0).coerceAtLeast(0),
             claimedChestDates = claimed,
             lastChestReward = lastReward,
             timeCapsules = capsules,
-            sanctuaryBlooms = blooms
+            sanctuaryBlooms = blooms,
+            morningEnergyByDate = morningEnergy,
+            ulyssesPacts = pacts,
+            moodLogs = moods,
+            phoenixRecoveredDates = phoenixDates,
+            activeTemptationReward = json.optString("activeTemptationReward", "")
         )
     }
 
@@ -164,6 +230,50 @@ object ApexBehavioralStorage {
                 }
             }
         )
+        put(
+            "morningEnergyByDate",
+            JSONObject().apply {
+                state.morningEnergyByDate.entries.toList().takeLast(30).forEach { (k, v) ->
+                    put(k, v)
+                }
+            }
+        )
+        put(
+            "ulyssesPacts",
+            JSONArray().apply {
+                state.ulyssesPacts.takeLast(40).forEach { pact ->
+                    put(
+                        JSONObject().apply {
+                            put("id", pact.id)
+                            put("type", pact.type.name)
+                            put("stakeXp", pact.stakeXp)
+                            put("rewardXp", pact.rewardXp)
+                            put("startDateKey", pact.startDateKey)
+                            put("endDateKey", pact.endDateKey)
+                            put("status", pact.status.name)
+                        }
+                    )
+                }
+            }
+        )
+        put(
+            "moodLogs",
+            JSONArray().apply {
+                state.moodLogs.takeLast(120).forEach { entry ->
+                    put(
+                        JSONObject().apply {
+                            put("id", entry.id)
+                            put("dateKey", entry.dateKey)
+                            put("emotionId", entry.emotionId)
+                            put("quadrant", entry.quadrant.name)
+                            put("timestampMillis", entry.timestampMillis)
+                        }
+                    )
+                }
+            }
+        )
+        put("phoenixRecoveredDates", JSONArray(state.phoenixRecoveredDates.toList().takeLast(30)))
+        put("activeTemptationReward", state.activeTemptationReward)
     }
 
     fun save(context: Context, state: ApexUserState) {

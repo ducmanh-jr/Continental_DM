@@ -42,6 +42,7 @@ import com.dayspace.app.domain.model.CustomGestureLetter
 import com.dayspace.app.domain.model.CustomHomeSpace
 import com.dayspace.app.domain.model.CustomHomeSpaceCodec
 import com.dayspace.app.domain.model.CustomSpacePurpose
+import com.dayspace.app.domain.model.EmotionWord
 import com.dayspace.app.domain.model.GoActionProposal
 import com.dayspace.app.domain.model.GoAiEngine
 import com.dayspace.app.domain.model.GoChatMessage
@@ -49,11 +50,15 @@ import com.dayspace.app.domain.model.GoContextSnapshot
 import com.dayspace.app.domain.model.GoUserProfile
 import com.dayspace.app.domain.model.GoalStepItem
 import com.dayspace.app.domain.model.MainTab
+import com.dayspace.app.domain.model.MoodCheckInEntry
 import com.dayspace.app.domain.model.MysteryChestReward
 import com.dayspace.app.domain.model.MysteryRewardType
 import com.dayspace.app.domain.model.SanctuaryBloom
 import com.dayspace.app.domain.model.SanctuarySpecies
 import com.dayspace.app.domain.model.TimeCapsuleEntry
+import com.dayspace.app.domain.model.UlyssesPact
+import com.dayspace.app.domain.model.UlyssesPactStatus
+import com.dayspace.app.domain.model.UlyssesPactType
 import com.dayspace.app.domain.model.toStepsJson
 import com.dayspace.app.domain.model.NotebookEntry
 import com.dayspace.app.domain.model.NotebookImageAttachment
@@ -194,6 +199,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     val apexState: StateFlow<ApexUserState> = _apexState.asStateFlow()
     private val _flowSoundMode = MutableStateFlow(FlowSoundMode.OFF)
     val flowSoundMode: StateFlow<FlowSoundMode> = _flowSoundMode.asStateFlow()
+    private val _flowSoundVolume = MutableStateFlow(0.7f)
+    val flowSoundVolume: StateFlow<Float> = _flowSoundVolume.asStateFlow()
     private val _pendingWidgetAction = MutableStateFlow<String?>(null)
     val pendingWidgetAction: StateFlow<String?> = _pendingWidgetAction.asStateFlow()
     private val soundscapeEngine = FlowSoundscapeEngine()
@@ -655,11 +662,21 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         postFeedback("Đã xóa trang tùy chỉnh", "Deleted custom page")
     }
 
-    fun startFocusSession(task: TaskEntity?, durationMinutes: Int = 25, isStopwatch: Boolean = false) {
+    fun startFocusSession(
+        task: TaskEntity?,
+        durationMinutes: Int = 25,
+        isStopwatch: Boolean = false,
+        temptationReward: String = ""
+    ) {
         val safeMinutes = durationMinutes.coerceIn(1, 180)
         focusTickerJob?.cancel()
         focusAccumulatedBeforeSegmentSec = 0
         focusSegmentStartElapsedMs = SystemClock.elapsedRealtime()
+        if (temptationReward.isNotBlank() || _apexState.value.activeTemptationReward.isNotBlank()) {
+            val updatedApex = _apexState.value.copy(activeTemptationReward = temptationReward.trim())
+            _apexState.value = updatedApex
+            persistApexState(updatedApex)
+        }
         val initial = FocusSessionState(
             taskId = task?.id,
             taskTitle = task?.title ?: "Deep Work",
@@ -669,6 +686,10 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             isStopwatch = isStopwatch
         )
         _focusSession.value = initial
+        if (_flowSoundMode.value != FlowSoundMode.OFF) {
+            soundscapeEngine.setVolume(_flowSoundVolume.value)
+            soundscapeEngine.setMode(_flowSoundMode.value)
+        }
         launchFocusTicker()
     }
 
@@ -736,9 +757,15 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
                 val totalElapsed = focusAccumulatedBeforeSegmentSec + segSec
                 if (!current.isStopwatch && totalElapsed >= current.targetSeconds) {
                     val completedMinutes = (current.targetSeconds / 60).coerceAtLeast(1)
+                    val rewardNote = _apexState.value.activeTemptationReward
                     soundscapeEngine.stop()
                     _flowSoundMode.value = FlowSoundMode.OFF
                     _focusSession.value = null
+                    if (rewardNote.isNotBlank()) {
+                        val cleared = _apexState.value.copy(activeTemptationReward = "")
+                        _apexState.value = cleared
+                        persistApexState(cleared)
+                    }
                     recordSanctuaryBloom(title = current.taskTitle, minutes = completedMinutes, completed = true)
                     if (current.taskId != null && current.taskId > 0L) {
                         repo.addTaskFocusMinutes(current.taskId, completedMinutes)
@@ -749,10 +776,17 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
                         minutes = completedMinutes
                     )
                     triggerCelebration()
-                    postFeedback(
-                        "Hoàn thành phiên Deep Work ($completedMinutes phút)!",
-                        "Deep Work session completed ($completedMinutes min)!"
-                    )
+                    if (rewardNote.isNotBlank()) {
+                        postFeedback(
+                            "Hoàn thành ${completedMinutes}p! Giờ hãy tận hưởng: $rewardNote",
+                            "Finished ${completedMinutes}m! Enjoy your reward: $rewardNote"
+                        )
+                    } else {
+                        postFeedback(
+                            "Hoàn thành phiên Deep Work ($completedMinutes phút)!",
+                            "Deep Work session completed ($completedMinutes min)!"
+                        )
+                    }
                     break
                 } else {
                     _focusSession.value = current.copy(elapsedSeconds = totalElapsed)
@@ -764,8 +798,138 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun cycleFlowSoundMode() {
         val entries = FlowSoundMode.entries
         val next = entries[(entries.indexOf(_flowSoundMode.value) + 1) % entries.size]
-        _flowSoundMode.value = next
-        soundscapeEngine.setMode(next)
+        setFlowSoundMode(next)
+    }
+
+    fun setFlowSoundMode(mode: FlowSoundMode) {
+        _flowSoundMode.value = mode
+        if (_focusSession.value?.isRunning == true || mode == FlowSoundMode.OFF) {
+            soundscapeEngine.setMode(mode)
+        }
+    }
+
+    fun setFlowSoundVolume(volume: Float) {
+        val clamped = volume.coerceIn(0.1f, 1.0f)
+        _flowSoundVolume.value = clamped
+        soundscapeEngine.setVolume(clamped)
+    }
+
+    fun setMorningEnergy(dateKey: String, level: Int) {
+        val safeLevel = level.coerceIn(-1, 1)
+        val current = _apexState.value
+        val updated = current.copy(
+            morningEnergyByDate = (current.morningEnergyByDate + (dateKey to safeLevel))
+                .entries.toList().takeLast(30).associate { it.toPair() }
+        )
+        _apexState.value = updated
+        persistApexState(updated)
+    }
+
+    fun logMoodEmotion(dateKey: String, word: EmotionWord) {
+        val current = _apexState.value
+        val entry = MoodCheckInEntry(
+            id = UUID.randomUUID().toString(),
+            dateKey = dateKey,
+            emotionId = word.id,
+            quadrant = word.quadrant,
+            timestampMillis = System.currentTimeMillis()
+        )
+        val filtered = current.moodLogs.filterNot { it.dateKey == dateKey }
+        val updated = current.copy(moodLogs = (filtered + entry).takeLast(120))
+        _apexState.value = updated
+        persistApexState(updated)
+        postFeedback(
+            "Đã ghi nhận tâm trạng: ${word.labelVi}",
+            "Logged mood: ${word.labelEn}"
+        )
+    }
+
+    fun createUlyssesPact(type: UlyssesPactType, stakeXp: Int) {
+        val current = _apexState.value
+        if (current.ulyssesPacts.any { it.status == UlyssesPactStatus.ACTIVE }) return
+        val safeStake = stakeXp.coerceIn(25, 200)
+        val start = LocalDate.now()
+        val end = start.plusDays((type.durationDays - 1).toLong())
+        val pact = UlyssesPact(
+            id = UUID.randomUUID().toString(),
+            type = type,
+            stakeXp = safeStake,
+            rewardXp = safeStake * 2,
+            startDateKey = start.toString(),
+            endDateKey = end.toString(),
+            status = UlyssesPactStatus.ACTIVE
+        )
+        val updated = current.copy(
+            bonusXp = (current.bonusXp - safeStake).coerceAtLeast(0),
+            ulyssesPacts = (current.ulyssesPacts + pact).takeLast(40)
+        )
+        _apexState.value = updated
+        persistApexState(updated)
+        triggerCelebration()
+        postFeedback(
+            "Đã ký ${type.titleVi} (Cược $safeStake XP)",
+            "Signed ${type.titleEn} (Stake $safeStake XP)"
+        )
+    }
+
+    fun settleUlyssesPactsIfNeeded(
+        habitRecords: List<HabitRecordEntity>,
+        journals: List<DailyJournalEntity>,
+        today: LocalDate = LocalDate.now()
+    ) {
+        val current = _apexState.value
+        if (current.ulyssesPacts.none { it.status == UlyssesPactStatus.ACTIVE }) return
+        var wonXp = 0
+        var changed = false
+        val settled = current.ulyssesPacts.map { pact ->
+            if (pact.status != UlyssesPactStatus.ACTIVE) {
+                pact
+            } else {
+                val (_, nextStatus) = ApexBehavioralEngine.evaluateUlyssesPactProgress(
+                    pact = pact,
+                    habitRecords = habitRecords,
+                    journals = journals,
+                    sanctuaryBlooms = current.sanctuaryBlooms,
+                    today = today
+                )
+                if (nextStatus != UlyssesPactStatus.ACTIVE) {
+                    changed = true
+                    if (nextStatus == UlyssesPactStatus.WON) wonXp += pact.rewardXp
+                    pact.copy(status = nextStatus)
+                } else pact
+            }
+        }
+        if (changed) {
+            val updated = current.copy(
+                bonusXp = current.bonusXp + wonXp,
+                ulyssesPacts = settled
+            )
+            _apexState.value = updated
+            persistApexState(updated)
+            if (wonXp > 0) {
+                triggerCelebration()
+                postFeedback(
+                    "Thắng Khế Ước Cam Kết! (+$wonXp XP)",
+                    "Ulysses Pact Won! (+$wonXp XP)"
+                )
+            }
+        }
+    }
+
+    fun claimPhoenixRecovery(dateKey: String, bonusXp: Int) {
+        val current = _apexState.value
+        if (dateKey in current.phoenixRecoveredDates) return
+        val updated = current.copy(
+            bonusXp = current.bonusXp + bonusXp.coerceAtLeast(0),
+            phoenixRecoveredDates = current.phoenixRecoveredDates + dateKey
+        )
+        _apexState.value = updated
+        persistApexState(updated)
+        triggerCelebration()
+        postFeedback(
+            "Phượng Hoàng Tái Khởi thành công! (+${bonusXp} XP)",
+            "Phoenix Restart claimed! (+${bonusXp} XP)"
+        )
     }
 
     fun onWidgetActionReceived(action: String) {

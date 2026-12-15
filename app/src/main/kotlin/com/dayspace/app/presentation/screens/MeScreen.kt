@@ -126,15 +126,21 @@ import com.dayspace.app.R
 import com.dayspace.app.domain.model.AppLanguage
 import com.dayspace.app.domain.model.AppThemeMode
 import com.dayspace.app.domain.model.CharacterProfileSnapshot
+import com.dayspace.app.domain.model.LifeHeatmapSummary
+import com.dayspace.app.domain.model.MoodCheckInEntry
 import com.dayspace.app.domain.model.SanctuaryBloom
 import com.dayspace.app.domain.model.TimeCapsuleEntry
+import com.dayspace.app.domain.model.UlyssesPact
 import com.dayspace.app.presentation.DaySpaceUiState
 import com.dayspace.app.ui.components.DaySpaceLottieAnimation
 import com.dayspace.app.ui.components.DaySpaceMotionSpecs
 import com.dayspace.app.ui.components.FocusSanctuaryPreviewCard
+import com.dayspace.app.ui.components.LifeHeatmapCard
 import com.dayspace.app.ui.components.LocalReduceMotion
+import com.dayspace.app.ui.components.MoodCompassCard
 import com.dayspace.app.ui.components.RpgCharacterSheetCard
 import com.dayspace.app.ui.components.TimeCapsuleSummaryCard
+import com.dayspace.app.ui.components.UlyssesPactCard
 import com.dayspace.app.ui.components.bouncyPress
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import kotlinx.coroutines.Dispatchers
@@ -168,7 +174,13 @@ fun MeScreen(
     sanctuaryBlooms: List<SanctuaryBloom> = emptyList(),
     onOpenTimeCapsules: () -> Unit = {},
     onOpenFocusSanctuary: () -> Unit = {},
-    onOpenAchievements: () -> Unit = {}
+    onOpenAchievements: () -> Unit = {},
+    lifeHeatmap: LifeHeatmapSummary? = null,
+    todayMood: MoodCheckInEntry? = null,
+    onOpenMoodCompass: () -> Unit = {},
+    activeUlyssesPact: UlyssesPact? = null,
+    activePactProgress: Int = 0,
+    onOpenUlyssesPact: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -312,6 +324,31 @@ fun MeScreen(
                             blooms = sanctuaryBlooms,
                             isEnglish = isEn,
                             onClick = onOpenFocusSanctuary,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    if (lifeHeatmap != null) {
+                        LifeHeatmapCard(
+                            summary = lifeHeatmap,
+                            isEnglish = isEn
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        MoodCompassCard(
+                            todayMood = todayMood,
+                            isEnglish = isEn,
+                            onOpenCompass = onOpenMoodCompass,
+                            modifier = Modifier.weight(1f)
+                        )
+                        UlyssesPactCard(
+                            activePact = activeUlyssesPact,
+                            progressCount = activePactProgress,
+                            totalXp = characterProfile.totalXp,
+                            isEnglish = isEn,
+                            onOpenPactDialog = onOpenUlyssesPact,
                             modifier = Modifier.weight(1f)
                         )
                     }

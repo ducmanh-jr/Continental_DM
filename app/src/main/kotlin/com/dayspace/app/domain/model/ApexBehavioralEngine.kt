@@ -8,6 +8,7 @@ import com.dayspace.app.data.database.HabitEntity
 import com.dayspace.app.data.database.HabitRecordEntity
 import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
@@ -19,7 +20,9 @@ data class RpgAttribute(
     val labelVi: String,
     val labelEn: String,
     val score: Int,
-    val xp: Int
+    val xp: Int,
+    val nextActionVi: String = "",
+    val nextActionEn: String = ""
 )
 
 data class SecretAchievement(
@@ -29,7 +32,9 @@ data class SecretAchievement(
     val descVi: String,
     val descEn: String,
     val unlocked: Boolean,
-    val isRare: Boolean = false
+    val isRare: Boolean = false,
+    val currentValue: Int = if (unlocked) 1 else 0,
+    val targetValue: Int = 1
 )
 
 data class CharacterProfileSnapshot(
@@ -120,6 +125,106 @@ data class SanctuaryBloom(
     val createdAtMillis: Long
 )
 
+enum class UlyssesPactType(
+    val titleVi: String,
+    val titleEn: String,
+    val descVi: String,
+    val descEn: String,
+    val targetCount: Int,
+    val durationDays: Int
+) {
+    STREAK_3D(
+        titleVi = "Khế Ước Chuỗi 3 Ngày",
+        titleEn = "3-Day Streak Pact",
+        descVi = "Check-in thói quen trong 3 ngày liên tiếp kể từ hôm nay.",
+        descEn = "Log habit check-ins across 3 separate days from today.",
+        targetCount = 3,
+        durationDays = 4
+    ),
+    FLOW_3_SESSIONS(
+        titleVi = "Khế Ước 3 Phiên Flow",
+        titleEn = "3 Deep Flow Sessions",
+        descVi = "Hoàn thành 3 phiên Flow trọn vẹn trong vòng 4 ngày.",
+        descEn = "Complete 3 Flow focus blooms within 4 days.",
+        targetCount = 3,
+        durationDays = 4
+    ),
+    EVENING_CLOSURE_3D(
+        titleVi = "Khế Ước 3 Đêm Khép Ngày",
+        titleEn = "3 Evening Closures",
+        descVi = "Viết Nhật ký hoặc Khép ngày 3 buổi tối trong 4 ngày.",
+        descEn = "Complete 3 evening journal reflections within 4 days.",
+        targetCount = 3,
+        durationDays = 4
+    )
+}
+
+enum class UlyssesPactStatus {
+    ACTIVE,
+    WON,
+    FAILED
+}
+
+data class UlyssesPact(
+    val id: String,
+    val type: UlyssesPactType,
+    val stakeXp: Int,
+    val rewardXp: Int,
+    val startDateKey: String,
+    val endDateKey: String,
+    val status: UlyssesPactStatus = UlyssesPactStatus.ACTIVE
+)
+
+enum class MoodQuadrant(
+    val labelVi: String,
+    val labelEn: String
+) {
+    HIGH_PLEASANT("Năng lượng cao · Dễ chịu", "High Energy · Pleasant"),
+    LOW_PLEASANT("Êm dịu · Dễ chịu", "Calm · Pleasant"),
+    HIGH_UNPLEASANT("Căng thẳng · Dồn nén", "High Energy · Tense"),
+    LOW_UNPLEASANT("Trùng xuống · Mệt mỏi", "Low Energy · Drained")
+}
+
+data class EmotionWord(
+    val id: String,
+    val labelVi: String,
+    val labelEn: String,
+    val quadrant: MoodQuadrant,
+    val regulationTipVi: String,
+    val regulationTipEn: String,
+    val suggestedFocusMinutes: Int
+)
+
+data class MoodCheckInEntry(
+    val id: String,
+    val dateKey: String,
+    val emotionId: String,
+    val quadrant: MoodQuadrant,
+    val timestampMillis: Long
+)
+
+data class LifeHeatmapDay(
+    val dateKey: String,
+    val intensity: Int,
+    val activityScore: Int
+)
+
+data class LifeHeatmapSummary(
+    val days: List<LifeHeatmapDay>,
+    val activeDaysCount: Int,
+    val currentChain: Int,
+    val bestChain: Int
+)
+
+data class PhoenixRecoveryState(
+    val inactiveDays: Int,
+    val titleVi: String,
+    val titleEn: String,
+    val messageVi: String,
+    val messageEn: String,
+    val bonusXp: Int
+)
+
 object ApexBehavioralEngine {
 
     /**
@@ -168,11 +273,51 @@ object ApexBehavioralEngine {
             ((sqrt(xp.toDouble().coerceAtLeast(0.0)) * scaleFactor)).toInt().coerceIn(8, 100)
 
         val attributes = listOf(
-            RpgAttribute("DISCIPLINE", "Kỷ luật", "Discipline", toAxisScore(disciplineXp, 4.2f), disciplineXp),
-            RpgAttribute("FOCUS", "Tập trung", "Focus", toAxisScore(focusXp, 3.6f), focusXp),
-            RpgAttribute("WISDOM", "Tri thức", "Wisdom", toAxisScore(wisdomXp, 4.0f), wisdomXp),
-            RpgAttribute("WEALTH", "Tài chính", "Finance", toAxisScore(wealthXp, 4.5f), wealthXp),
-            RpgAttribute("SERENITY", "Bình an", "Serenity", toAxisScore(serenityXp, 4.3f), serenityXp)
+            RpgAttribute(
+                key = "DISCIPLINE",
+                labelVi = "Kỷ luật",
+                labelEn = "Discipline",
+                score = toAxisScore(disciplineXp, 4.2f),
+                xp = disciplineXp,
+                nextActionVi = "Tích 1 thói quen hôm nay (+18 XP)",
+                nextActionEn = "Check in 1 habit today (+18 XP)"
+            ),
+            RpgAttribute(
+                key = "FOCUS",
+                labelVi = "Tập trung",
+                labelEn = "Focus",
+                score = toAxisScore(focusXp, 3.6f),
+                xp = focusXp,
+                nextActionVi = "Chạy 1 phiên Flow 25p hoặc chốt 1 việc (+50 XP)",
+                nextActionEn = "Complete a 25m Flow session or task (+50 XP)"
+            ),
+            RpgAttribute(
+                key = "WISDOM",
+                labelVi = "Tri thức",
+                labelEn = "Wisdom",
+                score = toAxisScore(wisdomXp, 4.0f),
+                xp = wisdomXp,
+                nextActionVi = "Viết Nhật ký tối hoặc lưu 1 ghi chú (+35 XP)",
+                nextActionEn = "Write a journal or save a note (+35 XP)"
+            ),
+            RpgAttribute(
+                key = "WEALTH",
+                labelVi = "Tài chính",
+                labelEn = "Finance",
+                score = toAxisScore(wealthXp, 4.5f),
+                xp = wealthXp,
+                nextActionVi = "Ghi nhận 1 khoản thu/chi hôm nay (+15 XP)",
+                nextActionEn = "Log 1 income or expense today (+15 XP)"
+            ),
+            RpgAttribute(
+                key = "SERENITY",
+                labelVi = "Bình an",
+                labelEn = "Serenity",
+                score = toAxisScore(serenityXp, 4.3f),
+                xp = serenityXp,
+                nextActionVi = "Khép ngày thanh thản hoặc trồng 1 mầm sáng (+30 XP)",
+                nextActionEn = "Close day calmly or plant a bloom (+30 XP)"
+            )
         )
 
         val totalXp = (disciplineXp + focusXp + wisdomXp + wealthXp + serenityXp + bonusXp).coerceAtLeast(0)
@@ -222,7 +367,9 @@ object ApexBehavioralEngine {
                 titleEn = "First Spark",
                 descVi = "Hoàn thành ít nhất 1 công việc hoặc thói quen đầu tiên.",
                 descEn = "Complete your first task or habit check-in.",
-                unlocked = completedTasks >= 1 || habitCheckIns >= 1
+                unlocked = completedTasks >= 1 || habitCheckIns >= 1,
+                currentValue = (completedTasks + habitCheckIns).coerceAtMost(1),
+                targetValue = 1
             ),
             SecretAchievement(
                 id = "habit_week",
@@ -230,7 +377,9 @@ object ApexBehavioralEngine {
                 titleEn = "7-Day Rhythm",
                 descVi = "Đạt chuỗi hiệu quả 7 ngày liên tiếp ở bất kỳ thói quen nào.",
                 descEn = "Reach a 7-day effective streak on any habit.",
-                unlocked = maxHabitStreak >= 7
+                unlocked = maxHabitStreak >= 7,
+                currentValue = maxHabitStreak.coerceAtMost(7),
+                targetValue = 7
             ),
             SecretAchievement(
                 id = "habit_master",
@@ -239,7 +388,9 @@ object ApexBehavioralEngine {
                 descVi = "Duy trì chuỗi thói quen bền bỉ chạm mốc 21 ngày.",
                 descEn = "Sustain a 21-day habit streak.",
                 unlocked = maxHabitStreak >= 21,
-                isRare = true
+                isRare = true,
+                currentValue = maxHabitStreak.coerceAtMost(21),
+                targetValue = 21
             ),
             SecretAchievement(
                 id = "deep_hour",
@@ -247,7 +398,9 @@ object ApexBehavioralEngine {
                 titleEn = "Golden Focus Hour",
                 descVi = "Tích lũy từ 60 phút Deep Work trở lên.",
                 descEn = "Accumulate at least 60 Deep Work minutes.",
-                unlocked = totalFocusMinutes >= 60
+                unlocked = totalFocusMinutes >= 60,
+                currentValue = totalFocusMinutes.coerceAtMost(60),
+                targetValue = 60
             ),
             SecretAchievement(
                 id = "deep_architect",
@@ -256,7 +409,9 @@ object ApexBehavioralEngine {
                 descVi = "Tích lũy 300 phút Deep Work thực chiến.",
                 descEn = "Accumulate 300 Deep Work minutes.",
                 unlocked = totalFocusMinutes >= 300,
-                isRare = true
+                isRare = true,
+                currentValue = totalFocusMinutes.coerceAtMost(300),
+                targetValue = 300
             ),
             SecretAchievement(
                 id = "journal_trio",
@@ -264,7 +419,9 @@ object ApexBehavioralEngine {
                 titleEn = "Three Calm Nights",
                 descVi = "Viết Nhật ký / Khép ngày 3 ngày liên tiếp.",
                 descEn = "Journal or close the day 3 nights in a row.",
-                unlocked = consecutiveJournalNights >= 3
+                unlocked = consecutiveJournalNights >= 3,
+                currentValue = consecutiveJournalNights.coerceAtMost(3),
+                targetValue = 3
             ),
             SecretAchievement(
                 id = "scribe_seven",
@@ -272,7 +429,9 @@ object ApexBehavioralEngine {
                 titleEn = "Mindful Scribe",
                 descVi = "Lưu giữ 7 trang Nhật ký cá nhân.",
                 descEn = "Preserve 7 personal journal entries.",
-                unlocked = journals.size >= 7
+                unlocked = journals.size >= 7,
+                currentValue = journals.size.coerceAtMost(7),
+                targetValue = 7
             ),
             SecretAchievement(
                 id = "gallery_curator",
@@ -280,7 +439,9 @@ object ApexBehavioralEngine {
                 titleEn = "Memory Curator",
                 descVi = "Lưu từ 10 khung hình trở lên trong Bộ sưu tập.",
                 descEn = "Curate 10 or more photos in Gallery.",
-                unlocked = images.size >= 10
+                unlocked = images.size >= 10,
+                currentValue = images.size.coerceAtMost(10),
+                targetValue = 10
             ),
             SecretAchievement(
                 id = "ledger_keeper",
@@ -288,7 +449,9 @@ object ApexBehavioralEngine {
                 titleEn = "Ledger Keeper",
                 descVi = "Ghi nhận 10 giao dịch thu chi rõ ràng.",
                 descEn = "Log 10 real income or expense entries.",
-                unlocked = recordedExpenses >= 10
+                unlocked = recordedExpenses >= 10,
+                currentValue = recordedExpenses.coerceAtMost(10),
+                targetValue = 10
             ),
             SecretAchievement(
                 id = "sanctuary_keeper",
@@ -297,7 +460,9 @@ object ApexBehavioralEngine {
                 descVi = "Trồng 5 mầm ánh sáng trong Vườn Tập Trung.",
                 descEn = "Grow 5 blooms in your Focus Sanctuary.",
                 unlocked = completedBlooms >= 5,
-                isRare = true
+                isRare = true,
+                currentValue = completedBlooms.coerceAtMost(5),
+                targetValue = 5
             ),
             SecretAchievement(
                 id = "time_traveler",
@@ -305,7 +470,9 @@ object ApexBehavioralEngine {
                 titleEn = "Future Messenger",
                 descVi = "Niêm phong chiếc Hộp Thời Gian đầu tiên cho chính mình.",
                 descEn = "Seal your first Future Self Time Capsule.",
-                unlocked = timeCapsules.isNotEmpty()
+                unlocked = timeCapsules.isNotEmpty(),
+                currentValue = timeCapsules.size.coerceAtMost(1),
+                targetValue = 1
             ),
             SecretAchievement(
                 id = "overdrive_day",
@@ -314,7 +481,9 @@ object ApexBehavioralEngine {
                 descVi = "Đạt trạng thái Vượt ngưỡng 100% trong ngày.",
                 descEn = "Achieve Overdrive momentum in a single day.",
                 unlocked = todayMomentum.isOverdrive,
-                isRare = true
+                isRare = true,
+                currentValue = todayMomentum.rawScore.coerceAtMost(101),
+                targetValue = 101
             )
         )
 
@@ -473,11 +642,19 @@ object ApexBehavioralEngine {
         journals: List<DailyJournalEntity>,
         yesterdayScreenMinutes: Int? = null,
         today: LocalDate = LocalDate.now(),
-        zoneId: ZoneId = ZoneId.systemDefault()
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        subjectiveEnergyDelta: Int = 0
     ): MorningReadinessSnapshot {
-        var score = 70
+        var score = 70 + subjectiveEnergyDelta
         val factorsVi = mutableListOf<String>()
         val factorsEn = mutableListOf<String>()
+        if (subjectiveEnergyDelta > 0) {
+            factorsVi += "Cảm nhận sáng nay: Tràn đầy"
+            factorsEn += "Morning check-in: Energized"
+        } else if (subjectiveEnergyDelta < 0) {
+            factorsVi += "Cảm nhận sáng nay: Cần nhịp nhẹ"
+            factorsEn += "Morning check-in: Low battery"
+        }
 
         val yesterdayKey = today.minusDays(1).toString()
         val yesterdayJournal = journals.firstOrNull { it.dateKey == yesterdayKey }
@@ -614,6 +791,312 @@ object ApexBehavioralEngine {
             minutes >= 20 -> if (seed % 2 == 0) SanctuarySpecies.PINE_GROVE else SanctuarySpecies.SAKURA_LANTERN
             else -> SanctuarySpecies.LOTUS_LAMP
         }
+    }
+
+    val moodCompassWords: List<EmotionWord> = listOf(
+        // HIGH_PLEASANT
+        EmotionWord(
+            id = "energized",
+            labelVi = "Hào hứng",
+            labelEn = "Energized",
+            quadrant = MoodQuadrant.HIGH_PLEASANT,
+            regulationTipVi = "Tận dụng luồng năng lượng này vào việc khó nhất ngay bây giờ.",
+            regulationTipEn = "Channel this spark directly into your top challenge right now.",
+            suggestedFocusMinutes = 50
+        ),
+        EmotionWord(
+            id = "inspired",
+            labelVi = "Đầy cảm hứng",
+            labelEn = "Inspired",
+            quadrant = MoodQuadrant.HIGH_PLEASANT,
+            regulationTipVi = "Ghi nhanh ý tưởng cốt lõi rồi khóa 25 phút để biến nó thành hình hài.",
+            regulationTipEn = "Capture the core spark, then lock in 25m to give it shape.",
+            suggestedFocusMinutes = 25
+        ),
+        EmotionWord(
+            id = "determined",
+            labelVi = "Quyết tâm",
+            labelEn = "Determined",
+            quadrant = MoodQuadrant.HIGH_PLEASANT,
+            regulationTipVi = "Chọn duy nhất 1 đầu việc và hoàn tất dứt điểm trong một nhịp.",
+            regulationTipEn = "Pick one single milestone and clear it end-to-end.",
+            suggestedFocusMinutes = 25
+        ),
+        EmotionWord(
+            id = "joyful",
+            labelVi = "Vui vẻ",
+            labelEn = "Joyful",
+            quadrant = MoodQuadrant.HIGH_PLEASANT,
+            regulationTipVi = "Tâm thế tích cực giúp học hỏi rất nhanh — hãy thử 1 mục tiêu sáng tạo.",
+            regulationTipEn = "Positive mood accelerates learning — try a creative sprint.",
+            suggestedFocusMinutes = 25
+        ),
+        // LOW_PLEASANT
+        EmotionWord(
+            id = "calm",
+            labelVi = "Bình thản",
+            labelEn = "Calm",
+            quadrant = MoodQuadrant.LOW_PLEASANT,
+            regulationTipVi = "Trạng thái vàng cho Deep Work bền bỉ không gắng sức.",
+            regulationTipEn = "Golden baseline for steady, effortless Deep Work.",
+            suggestedFocusMinutes = 25
+        ),
+        EmotionWord(
+            id = "grateful",
+            labelVi = "Biết ơn",
+            labelEn = "Grateful",
+            quadrant = MoodQuadrant.LOW_PLEASANT,
+            regulationTipVi = "Lưu lại 1 dòng biết ơn vào Nhật ký hoặc Hộp Thời Gian.",
+            regulationTipEn = "Preserve one grateful thought in your Journal or Time Capsule.",
+            suggestedFocusMinutes = 10
+        ),
+        EmotionWord(
+            id = "grounded",
+            labelVi = "Vững chãi",
+            labelEn = "Grounded",
+            quadrant = MoodQuadrant.LOW_PLEASANT,
+            regulationTipVi = "Từng bước chắc chắn sẽ đưa cậu chủ đi xa hơn vội vã.",
+            regulationTipEn = "Steady footsteps outlast frantic sprints every time.",
+            suggestedFocusMinutes = 25
+        ),
+        EmotionWord(
+            id = "peaceful",
+            labelVi = "An yên",
+            labelEn = "Peaceful",
+            quadrant = MoodQuadrant.LOW_PLEASANT,
+            regulationTipVi = "Giữ sự tĩnh tại này với âm thanh mưa đêm hoặc sóng tĩnh.",
+            regulationTipEn = "Protect this stillness with Gentle Rain or Calm Ocean.",
+            suggestedFocusMinutes = 25
+        ),
+        // HIGH_UNPLEASANT
+        EmotionWord(
+            id = "anxious",
+            labelVi = "Lo âu",
+            labelEn = "Anxious",
+            quadrant = MoodQuadrant.HIGH_UNPLEASANT,
+            regulationTipVi = "Khoa học gọi tên cảm xúc giúp dịu hạch hạnh nhân. Chia nhỏ việc thành 10 phút thôi.",
+            regulationTipEn = "Naming anxiety quiets the amygdala. Shrink the next step to 10 minutes.",
+            suggestedFocusMinutes = 10
+        ),
+        EmotionWord(
+            id = "overwhelmed",
+            labelVi = "Quá tải",
+            labelEn = "Overwhelmed",
+            quadrant = MoodQuadrant.HIGH_UNPLEASANT,
+            regulationTipVi = "Tạm bỏ toàn bộ danh sách dài, chỉ chọn ĐÚNG 1 việc nhỏ trong 10 phút.",
+            regulationTipEn = "Ignore the long list. Pick ONLY one tiny 10-minute step.",
+            suggestedFocusMinutes = 10
+        ),
+        EmotionWord(
+            id = "frustrated",
+            labelVi = "Bứt rứt",
+            labelEn = "Frustrated",
+            quadrant = MoodQuadrant.HIGH_UNPLEASANT,
+            regulationTipVi = "Hít thở chậm 6 giây để hạ nhịp tim rồi chuyển sang đầu việc dễ thở hơn.",
+            regulationTipEn = "Take a 6s breath reset, then pivot to a cleaner micro-task.",
+            suggestedFocusMinutes = 10
+        ),
+        EmotionWord(
+            id = "restless",
+            labelVi = "Bồn chồn",
+            labelEn = "Restless",
+            quadrant = MoodQuadrant.HIGH_UNPLEASANT,
+            regulationTipVi = "Bật Nhiễu nâu (Brown Noise) kết hợp 10 phút dọn gọn không gian làm việc.",
+            regulationTipEn = "Turn on Brown Noise for a focused 10-minute reset.",
+            suggestedFocusMinutes = 10
+        ),
+        // LOW_UNPLEASANT
+        EmotionWord(
+            id = "drained",
+            labelVi = "Cạn năng lượng",
+            labelEn = "Drained",
+            quadrant = MoodQuadrant.LOW_UNPLEASANT,
+            regulationTipVi = "Không cần gồng sức hôm nay — nghỉ ngơi hoặc 10 phút đọc nhẹ là đủ.",
+            regulationTipEn = "Zero pressure today — rest or a soft 10-minute session is enough.",
+            suggestedFocusMinutes = 10
+        ),
+        EmotionWord(
+            id = "unmotivated",
+            labelVi = "Mất đà",
+            labelEn = "Unmotivated",
+            quadrant = MoodQuadrant.LOW_UNPLEASANT,
+            regulationTipVi = "Động lực đến SAU hành động. Thử quy tắc 10 phút kèm tự thưởng cuối giờ.",
+            regulationTipEn = "Motivation follows motion. Try 10m with Temptation Bundling.",
+            suggestedFocusMinutes = 10
+        ),
+        EmotionWord(
+            id = "foggy",
+            labelVi = "Mơ hồ",
+            labelEn = "Foggy",
+            quadrant = MoodQuadrant.LOW_UNPLEASANT,
+            regulationTipVi = "Mở Sóng Alpha 10Hz và viết 2 dòng suy nghĩ đang vướng ra giấy.",
+            regulationTipEn = "Put on Alpha 10Hz and brain-dump 2 lines onto paper.",
+            suggestedFocusMinutes = 10
+        ),
+        EmotionWord(
+            id = "lonely",
+            labelVi = "Trống trải",
+            labelEn = "Lonely",
+            quadrant = MoodQuadrant.LOW_UNPLEASANT,
+            regulationTipVi = "Luôn có Tôi đồng hành cùng cậu chủ. Hãy ôn lại 1 kỷ niệm đẹp ở Bộ sưu tập.",
+            regulationTipEn = "You are never alone here — revisit a warm memory in Gallery.",
+            suggestedFocusMinutes = 10
+        )
+    )
+
+    fun findEmotionWord(id: String): EmotionWord? = moodCompassWords.firstOrNull { it.id == id }
+
+    fun evaluateUlyssesPactProgress(
+        pact: UlyssesPact,
+        habitRecords: List<HabitRecordEntity>,
+        journals: List<DailyJournalEntity>,
+        sanctuaryBlooms: List<SanctuaryBloom>,
+        today: LocalDate = LocalDate.now()
+    ): Pair<Int, UlyssesPactStatus> {
+        val start = runCatching { LocalDate.parse(pact.startDateKey) }.getOrNull() ?: today
+        val end = runCatching { LocalDate.parse(pact.endDateKey) }.getOrNull() ?: today
+        fun inWindow(dateKey: String): Boolean {
+            val d = runCatching { LocalDate.parse(dateKey) }.getOrNull() ?: return false
+            return !d.isBefore(start) && !d.isAfter(end)
+        }
+
+        val currentCount = when (pact.type) {
+            UlyssesPactType.STREAK_3D -> habitRecords
+                .filter { it.completed && inWindow(it.dateKey) }
+                .map { it.dateKey }
+                .distinct()
+                .size
+            UlyssesPactType.FLOW_3_SESSIONS -> sanctuaryBlooms
+                .count { it.completed && it.minutes > 0 && inWindow(it.dateKey) }
+            UlyssesPactType.EVENING_CLOSURE_3D -> journals
+                .filter { inWindow(it.dateKey) }
+                .map { it.dateKey }
+                .distinct()
+                .size
+        }
+
+        if (pact.status == UlyssesPactStatus.WON) {
+            return pact.type.targetCount to UlyssesPactStatus.WON
+        }
+        val computedStatus = when {
+            currentCount >= pact.type.targetCount -> UlyssesPactStatus.WON
+            today.isAfter(end) -> UlyssesPactStatus.FAILED
+            else -> UlyssesPactStatus.ACTIVE
+        }
+        return currentCount.coerceAtMost(pact.type.targetCount) to computedStatus
+    }
+
+    fun buildLifeHeatmap(
+        tasks: List<TaskEntity>,
+        habitRecords: List<HabitRecordEntity>,
+        journals: List<DailyJournalEntity>,
+        sanctuaryBlooms: List<SanctuaryBloom>,
+        today: LocalDate = LocalDate.now(),
+        totalDays: Int = 84,
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): LifeHeatmapSummary {
+        val safeDays = totalDays.coerceIn(7, 365)
+        val scoreByDate = mutableMapOf<String, Int>()
+        fun addScore(dateKey: String, delta: Int) {
+            scoreByDate[dateKey] = (scoreByDate[dateKey] ?: 0) + delta
+        }
+
+        tasks.filter { it.status == TaskStatus.DONE.name }.forEach { task ->
+            val d = Instant.ofEpochMilli(task.updatedAt).atZone(zoneId).toLocalDate().toString()
+            addScore(d, 2)
+        }
+        habitRecords.filter { it.completed }.forEach { rec ->
+            addScore(rec.dateKey, 1)
+        }
+        journals.forEach { j ->
+            addScore(j.dateKey, 2)
+        }
+        sanctuaryBlooms.filter { it.completed && it.minutes > 0 }.forEach { b ->
+            addScore(b.dateKey, 2)
+        }
+
+        val startDay = today.minusDays((safeDays - 1).toLong())
+        val days = (0 until safeDays).map { offset ->
+            val key = startDay.plusDays(offset.toLong()).toString()
+            val raw = scoreByDate[key] ?: 0
+            val intensity = when {
+                raw <= 0 -> 0
+                raw <= 2 -> 1
+                raw <= 4 -> 2
+                raw <= 7 -> 3
+                else -> 4
+            }
+            LifeHeatmapDay(dateKey = key, intensity = intensity, activityScore = raw)
+        }
+
+        var bestChain = 0
+        var runChain = 0
+        days.forEach { day ->
+            if (day.activityScore > 0) {
+                runChain++
+                if (runChain > bestChain) bestChain = runChain
+            } else {
+                runChain = 0
+            }
+        }
+
+        var currentChain = 0
+        var idx = days.lastIndex
+        if (idx >= 0 && days[idx].activityScore == 0) {
+            idx--
+        }
+        while (idx >= 0 && days[idx].activityScore > 0) {
+            currentChain++
+            idx--
+        }
+
+        return LifeHeatmapSummary(
+            days = days,
+            activeDaysCount = days.count { it.activityScore > 0 },
+            currentChain = currentChain,
+            bestChain = bestChain
+        )
+    }
+
+    fun detectPhoenixRecovery(
+        tasks: List<TaskEntity>,
+        habitRecords: List<HabitRecordEntity>,
+        journals: List<DailyJournalEntity>,
+        sanctuaryBlooms: List<SanctuaryBloom>,
+        recoveredDates: Set<String> = emptySet(),
+        today: LocalDate = LocalDate.now(),
+        zoneId: ZoneId = ZoneId.systemDefault()
+    ): PhoenixRecoveryState? {
+        val todayKey = today.toString()
+        if (todayKey in recoveredDates) return null
+
+        val activeDates = mutableSetOf<LocalDate>()
+        tasks.filter { it.status == TaskStatus.DONE.name }.forEach {
+            activeDates += Instant.ofEpochMilli(it.updatedAt).atZone(zoneId).toLocalDate()
+        }
+        habitRecords.filter { it.completed }.forEach { rec ->
+            runCatching { LocalDate.parse(rec.dateKey) }.getOrNull()?.let(activeDates::add)
+        }
+        journals.forEach { j ->
+            runCatching { LocalDate.parse(j.dateKey) }.getOrNull()?.let(activeDates::add)
+        }
+        sanctuaryBlooms.filter { it.completed && it.minutes > 0 }.forEach { b ->
+            runCatching { LocalDate.parse(b.dateKey) }.getOrNull()?.let(activeDates::add)
+        }
+
+        val lastPriorActive = activeDates.filter { it.isBefore(today) }.maxOrNull() ?: return null
+        val gapDays = ChronoUnit.DAYS.between(lastPriorActive, today) - 1L
+        if (gapDays < 2L) return null
+        if (today in activeDates) return null
+
+        return PhoenixRecoveryState(
+            inactiveDays = gapDays.toInt(),
+            titleVi = "Phượng Hoàng Tái Khởi",
+            titleEn = "Phoenix Recovery",
+            messageVi = "Sau ${gapDays} ngày tạm nghỉ, mọi chuỗi đều có quyền bắt đầu lại dịu dàng. Chỉ 1 bước 10 phút để nhóm lại ngọn lửa nhé!",
+            messageEn = "After $gapDays quiet days, welcome back without guilt. One calm 10-minute step sparks your momentum again.",
+            bonusXp = 40
+        )
     }
 
     private data class Quintuple(

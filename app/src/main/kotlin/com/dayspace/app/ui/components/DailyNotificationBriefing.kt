@@ -87,12 +87,15 @@ import com.dayspace.app.domain.model.DailyMomentumSnapshot
 import com.dayspace.app.domain.model.DailyQuestItem
 import com.dayspace.app.domain.model.FreshStartAction
 import com.dayspace.app.domain.model.FreshStartPrompt
+import com.dayspace.app.domain.model.MoodCheckInEntry
 import com.dayspace.app.domain.model.MorningReadinessSnapshot
 import com.dayspace.app.domain.model.MotivationalQuote
 import com.dayspace.app.domain.model.MotivationalQuotes
 import com.dayspace.app.domain.model.MysteryChestReward
+import com.dayspace.app.domain.model.PhoenixRecoveryState
 import com.dayspace.app.domain.model.QuoteCategory
 import com.dayspace.app.domain.model.ResurfacedKnowledge
+import com.dayspace.app.domain.model.UlyssesPact
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import kotlinx.coroutines.launch
 import java.time.LocalTime
@@ -145,7 +148,17 @@ fun DailyNotificationBriefingSheet(
     lastChestReward: MysteryChestReward? = null,
     onStartSuggestedFocus: (Int) -> Unit = {},
     onClaimMysteryChest: () -> Unit = {},
-    todayKey: String = ""
+    todayKey: String = "",
+    selectedMorningEnergy: Int? = null,
+    onSelectMorningEnergy: (Int) -> Unit = {},
+    phoenixRecovery: PhoenixRecoveryState? = null,
+    onClaimPhoenixRecovery: () -> Unit = {},
+    todayMood: MoodCheckInEntry? = null,
+    onOpenMoodCompass: () -> Unit = {},
+    activeUlyssesPact: UlyssesPact? = null,
+    activePactProgress: Int = 0,
+    onOpenUlyssesPact: () -> Unit = {},
+    totalXp: Int = 0
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -345,6 +358,19 @@ fun DailyNotificationBriefingSheet(
                 )
             }
 
+            if (phoenixRecovery != null) {
+                PhoenixRecoveryBanner(
+                    state = phoenixRecovery,
+                    isEnglish = isEnglish,
+                    onStartMicroRecovery = {
+                        onClaimPhoenixRecovery()
+                        onDismiss()
+                        onStartSuggestedFocus(10)
+                    },
+                    onClaimRecovery = onClaimPhoenixRecovery
+                )
+            }
+
             if (freshStartPrompt != null) {
                 FreshStartBanner(
                     prompt = freshStartPrompt,
@@ -364,7 +390,9 @@ fun DailyNotificationBriefingSheet(
                     onStartSuggestedFocus = { mins ->
                         onDismiss()
                         onStartSuggestedFocus(mins)
-                    }
+                    },
+                    selectedEnergy = selectedMorningEnergy,
+                    onSelectMorningEnergy = onSelectMorningEnergy
                 )
             }
 
@@ -376,6 +404,32 @@ fun DailyNotificationBriefingSheet(
                     isEnglish = isEnglish,
                     onClaimChest = onClaimMysteryChest,
                     todayKey = todayKey
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                MoodCompassCard(
+                    todayMood = todayMood,
+                    isEnglish = isEnglish,
+                    onOpenCompass = {
+                        onDismiss()
+                        onOpenMoodCompass()
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+                UlyssesPactCard(
+                    activePact = activeUlyssesPact,
+                    progressCount = activePactProgress,
+                    totalXp = totalXp,
+                    isEnglish = isEnglish,
+                    onOpenPactDialog = {
+                        onDismiss()
+                        onOpenUlyssesPact()
+                    },
+                    modifier = Modifier.weight(1f)
                 )
             }
 

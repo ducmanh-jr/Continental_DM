@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.StarOutline
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -59,6 +60,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -90,6 +92,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.dayspace.app.data.audio.FlowSoundMode
 import com.dayspace.app.data.database.DailyJournalEntity
 import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.domain.model.CompanionMood
@@ -1283,7 +1286,12 @@ fun FlowEntryDialog(
     onStartSession: (title: String, minutes: Int) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    initialMinutes: Int = 25
+    initialMinutes: Int = 25,
+    selectedSoundMode: FlowSoundMode = FlowSoundMode.OFF,
+    soundVolume: Float = 0.7f,
+    onSelectSoundMode: (FlowSoundMode) -> Unit = {},
+    onChangeSoundVolume: (Float) -> Unit = {},
+    onStartWithReward: ((title: String, minutes: Int, rewardNote: String) -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
     val primaryColor = MaterialTheme.colorScheme.primary
@@ -1293,6 +1301,7 @@ fun FlowEntryDialog(
     var selectedMinutes by remember(initialMinutes) {
         mutableIntStateOf(if (initialMinutes in listOf(10, 25, 50)) initialMinutes else 25)
     }
+    var temptationReward by remember { mutableStateOf("") }
     var isBreathingPhase by remember { mutableStateOf(false) }
     var breathSecondsLeft by remember { mutableIntStateOf(6) }
     var breathScaleTarget by remember { mutableFloatStateOf(0.75f) }
@@ -1302,6 +1311,16 @@ fun FlowEntryDialog(
         animationSpec = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
         label = "flowBreathScale"
     )
+
+    val launchNow: () -> Unit = {
+        val cleanTitle = sessionTitle.trim().ifBlank { if (isEnglish) "Deep Focus" else "Tập trung sâu" }
+        val rewardHandler = onStartWithReward
+        if (rewardHandler != null) {
+            rewardHandler(cleanTitle, selectedMinutes, temptationReward.trim())
+        } else {
+            onStartSession(cleanTitle, selectedMinutes)
+        }
+    }
 
     LaunchedEffect(isBreathingPhase) {
         if (!isBreathingPhase) return@LaunchedEffect
@@ -1314,10 +1333,7 @@ fun FlowEntryDialog(
             delay(1000L)
         }
         performLayeredHaptic(haptic, HapticTier.MEDIUM_HABIT)
-        onStartSession(
-            sessionTitle.trim().ifBlank { if (isEnglish) "Deep Focus" else "Tập trung sâu" },
-            selectedMinutes
-        )
+        launchNow()
     }
 
     Dialog(
@@ -1384,14 +1400,7 @@ fun FlowEntryDialog(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    TextButton(
-                        onClick = {
-                            onStartSession(
-                                sessionTitle.trim().ifBlank { if (isEnglish) "Deep Focus" else "Tập trung sâu" },
-                                selectedMinutes
-                            )
-                        }
-                    ) {
+                    TextButton(onClick = launchNow) {
                         Text(if (isEnglish) "Skip breath & start" else "Bỏ qua & vào ngay")
                     }
                 }
@@ -1416,8 +1425,9 @@ fun FlowEntryDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                         .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1501,6 +1511,66 @@ fun FlowEntryDialog(
                         }
                     }
 
+                    Text(
+                        text = if (isEnglish) "Ambient soundscape" else "Âm thanh kích hoạt Flow",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DaySpaceTheme.colors.textPrimary
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FlowSoundMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = selectedSoundMode == mode,
+                                onClick = { onSelectSoundMode(mode) },
+                                label = { Text(if (isEnglish) mode.labelEn else mode.labelVi, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+                    if (selectedSoundMode != FlowSoundMode.OFF) {
+                        Slider(
+                            value = soundVolume.coerceIn(0.1f, 1f),
+                            onValueChange = onChangeSoundVolume,
+                            valueRange = 0.1f..1f,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = temptationReward,
+                        onValueChange = { temptationReward = it },
+                        label = {
+                            Text(
+                                if (isEnglish) "Temptation bundle (reward after)" else "Tự thưởng sau phiên (Temptation Bundling)"
+                            )
+                        },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val rewardChips = if (isEnglish) {
+                            listOf("Coffee break", "15m music", "5m eye rest")
+                        } else {
+                            listOf("Uống cà phê", "15p nghe nhạc", "Nghỉ mắt 5p")
+                        }
+                        rewardChips.forEach { chip ->
+                            FilterChip(
+                                selected = temptationReward == chip,
+                                onClick = { temptationReward = if (temptationReward == chip) "" else chip },
+                                label = { Text(chip, fontSize = 12.sp) }
+                            )
+                        }
+                    }
+
                     Button(
                         onClick = { isBreathingPhase = true },
                         shape = RoundedCornerShape(14.dp),
@@ -1515,14 +1585,7 @@ fun FlowEntryDialog(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
                     ) {
-                        TextButton(
-                            onClick = {
-                                onStartSession(
-                                    sessionTitle.trim().ifBlank { if (isEnglish) "Deep Focus" else "Tập trung sâu" },
-                                    selectedMinutes
-                                )
-                            }
-                        ) {
+                        TextButton(onClick = launchNow) {
                             Text(if (isEnglish) "Start immediately" else "Bắt đầu ngay")
                         }
                     }

@@ -1,7 +1,7 @@
 {
-  "versionCode": 130,
-  "versionName": "1.2.0",
+  "versionCode": 131,
+  "versionName": "1.3.0",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Continental_DM/main/releases/Vanguard_Aim-debug.apk",
-  "sha256": "d392ba3c4fe59a1135fdc64d8f30388f885b394520720e8200d39254433b6f3c",
-  "changelog": "• Hồ sơ RPG & Radar 5 chỉ số thực chiến (Kỷ luật, Tập trung, Tri thức, Tài chính, Bình an), Level 1–99 và 12 Huy hiệu ẩn\n• Bộ 3 Nhiệm vụ ngày + Rương Bí Ẩn biến thiên (tặng Khiên bảo vệ chuỗi thật, XP, Hạt giống Cực Quang hoặc Mật thư Go) & Chỉ số Phong độ sáng\n• Hộp Thời Gian niêm phong dấu sáp (7/30/90/365 ngày), Vườn Tập Trung theo tháng, âm thanh nền Flow offline (Nhiễu nâu/Mưa đêm/Sóng tĩnh) & 2 Widget màn hình chính\n• Tích hợp đồng bộ toàn bộ dữ liệu mới vào sao lưu .ZIP/.JSON và kiểm tra sạch 66/66 unit tests"
+  "sha256": "603b0f49d7ba74683cc34c686466ce9bcb4284a134b989317fca30bf979decc3",
+  "changelog": "• Nâng cấp 6 hệ thống tâm lý: Hoạt ảnh Rương Bí Ẩn 3 nhịp, Radar RPG bung nở kèm gợi ý XP, thanh Goal-Gradient 12 huy hiệu, dấu sáp Hộp Thời Gian + 4 gợi ý UCLA, Vườn Tập Trung Ngày/Đêm 5 loài cây, Sóng Alpha 10Hz + Tự thưởng sau Flow (Temptation Bundling)\n• Bổ sung 4 hệ thống mới: Khế Ước Cam Kết Ulysses Pact (cược XP x2), La Bàn Cảm Xúc 16 sắc thái (Affect Labeling), Lưới Kỷ Luật 84 Ngày kiểu GitHub/Seinfeld & Phượng Hoàng Tái Khởi\n• Đồng bộ toàn bộ dữ liệu tâm lý vào sao lưu .ZIP/.JSON và vượt qua 69/69 unit tests"
 }

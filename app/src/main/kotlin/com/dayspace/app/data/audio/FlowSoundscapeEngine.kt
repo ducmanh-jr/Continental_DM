@@ -24,7 +24,8 @@ enum class FlowSoundMode(
     OFF("Tắt âm", "Mute", ""),
     BROWN_NOISE("Nhiễu nâu", "Brown", "Brown"),
     GENTLE_RAIN("Mưa đêm", "Rain", "Rain"),
-    CALM_OCEAN("Sóng tĩnh", "Ocean", "Ocean")
+    CALM_OCEAN("Sóng tĩnh", "Ocean", "Ocean"),
+    ALPHA_FOCUS("Sóng Alpha 10Hz", "Alpha 10Hz", "Alpha")
 }
 
 /**
@@ -40,14 +41,20 @@ class FlowSoundscapeEngine {
     private var currentMode: FlowSoundMode = FlowSoundMode.OFF
 
     @Volatile
+    private var masterGain: Float = 0.7f
+
+    @Volatile
     private var activeTrack: AudioTrack? = null
+
+    fun setVolume(volume: Float) {
+        masterGain = volume.coerceIn(0.1f, 1.0f)
+    }
 
     fun setMode(mode: FlowSoundMode) {
         if (currentMode == mode && playJob?.isActive == true) return
         currentMode = mode
         playJob?.cancel()
         playJob = null
-        // Unblock any pending AudioTrack.write immediately
         runCatching {
             activeTrack?.pause()
             activeTrack?.flush()
@@ -113,11 +120,14 @@ class FlowSoundscapeEngine {
             var brownState = 0.0
             var lowPass = 0.0
             var oceanPhase = 0.0
+            var alphaCarrierPhase = 0.0
+            var alphaModPhase = 0.0
             var dropEnvelope = 0.0
 
             try {
                 track.play()
                 while (isActive && currentMode == mode) {
+                    val gain = masterGain.toDouble()
                     for (i in 0 until chunkSize) {
                         val white = rng.nextDouble(-1.0, 1.0)
                         val sample = when (mode) {
@@ -140,7 +150,18 @@ class FlowSoundscapeEngine {
                                 val swell = 0.45 + 0.55 * (0.5 + 0.5 * sin(oceanPhase))
                                 (brownState * 3.0 * swell).coerceIn(-0.8, 0.8) * 0.24
                             }
-                        }
+                            FlowSoundMode.ALPHA_FOCUS -> {
+                                brownState = (brownState + (0.018 * white)) / 1.020
+                                alphaCarrierPhase += (2.0 * PI * 196.0) / sampleRate
+                                alphaModPhase += (2.0 * PI * 10.0) / sampleRate
+                                if (alphaCarrierPhase > 2.0 * PI) alphaCarrierPhase -= 2.0 * PI
+                                if (alphaModPhase > 2.0 * PI) alphaModPhase -= 2.0 * PI
+                                val alphaMod = 0.55 + 0.45 * sin(alphaModPhase)
+                                val tone = sin(alphaCarrierPhase) * 0.10 * alphaMod
+                                val bed = (brownState * 2.2).coerceIn(-0.6, 0.6) * 0.14
+                                (tone + bed).coerceIn(-0.8, 0.8)
+                            }
+                        } * gain
                         pcm[i] = (sample * Short.MAX_VALUE).toInt()
                             .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
                             .toShort()

@@ -136,6 +136,7 @@ import com.dayspace.app.domain.model.EngagementEngine
 import com.dayspace.app.domain.model.FreshStartAction
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.TaskStatus
+import com.dayspace.app.domain.model.UlyssesPactStatus
 import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.domain.model.NotebookKind
 import com.dayspace.app.domain.model.UtilityFolderType
@@ -171,11 +172,13 @@ import com.dayspace.app.ui.components.FocusSanctuaryDialog
 import com.dayspace.app.ui.components.FreshStartBanner
 import com.dayspace.app.ui.components.GoAiChatSheet
 import com.dayspace.app.ui.components.LocalReduceMotion
+import com.dayspace.app.ui.components.MoodCompassDialog
 import com.dayspace.app.ui.components.OneDriveBottomNav
 import com.dayspace.app.ui.components.OneDriveFloatingSearchAndFab
 import com.dayspace.app.ui.components.OneDriveTopBar
 import com.dayspace.app.ui.components.SecretAchievementsDialog
 import com.dayspace.app.ui.components.TimeCapsuleHubDialog
+import com.dayspace.app.ui.components.UlyssesPactDialog
 import com.dayspace.app.ui.components.WeeklyWrappedStoryDialog
 import com.dayspace.app.ui.components.rememberHomeHeaderScrollState
 import com.dayspace.app.ui.theme.DaySpaceTheme
@@ -493,11 +496,14 @@ private fun DaySpaceUnlockedContent(
     val goProfile by viewModel.goProfile.collectAsStateWithLifecycle()
     val apexState by viewModel.apexState.collectAsStateWithLifecycle()
     val flowSoundMode by viewModel.flowSoundMode.collectAsStateWithLifecycle()
+    val flowSoundVolume by viewModel.flowSoundVolume.collectAsStateWithLifecycle()
     val pendingWidgetAction by viewModel.pendingWidgetAction.collectAsStateWithLifecycle()
     var showQuickCreateGoalDialog by remember { mutableStateOf(false) }
     var showTimeCapsuleDialog by remember { mutableStateOf(false) }
     var showSanctuaryDialog by remember { mutableStateOf(false) }
     var showAchievementsDialog by remember { mutableStateOf(false) }
+    var showMoodCompassDialog by remember { mutableStateOf(false) }
+    var showUlyssesPactDialog by remember { mutableStateOf(false) }
 
     val uiPrefs = remember(context) {
         context.getSharedPreferences("dayspace_ui_prefs", android.content.Context.MODE_PRIVATE)
@@ -684,13 +690,20 @@ private fun DaySpaceUnlockedContent(
             today = todayDate
         )
     }
+    val selectedMorningEnergy = apexState.morningEnergyByDate[todayKey]
+    val morningEnergyDelta = when (selectedMorningEnergy) {
+        1 -> 8
+        -1 -> -10
+        else -> 0
+    }
     val morningReadiness = remember(
         todayKey,
         state.tasks,
         state.habits,
         state.habitRecords,
         state.journals,
-        yesterdayScreenMinutes
+        yesterdayScreenMinutes,
+        morningEnergyDelta
     ) {
         ApexBehavioralEngine.computeMorningReadiness(
             tasks = state.tasks,
@@ -698,6 +711,76 @@ private fun DaySpaceUnlockedContent(
             habitRecords = state.habitRecords,
             journals = state.journals,
             yesterdayScreenMinutes = yesterdayScreenMinutes,
+            today = todayDate,
+            subjectiveEnergyDelta = morningEnergyDelta
+        )
+    }
+    val lifeHeatmap = remember(
+        todayKey,
+        state.tasks,
+        state.habitRecords,
+        state.journals,
+        apexState.sanctuaryBlooms
+    ) {
+        ApexBehavioralEngine.buildLifeHeatmap(
+            tasks = state.tasks,
+            habitRecords = state.habitRecords,
+            journals = state.journals,
+            sanctuaryBlooms = apexState.sanctuaryBlooms,
+            today = todayDate
+        )
+    }
+    val phoenixRecovery = remember(
+        todayKey,
+        state.tasks,
+        state.habitRecords,
+        state.journals,
+        apexState.sanctuaryBlooms,
+        apexState.phoenixRecoveredDates
+    ) {
+        ApexBehavioralEngine.detectPhoenixRecovery(
+            tasks = state.tasks,
+            habitRecords = state.habitRecords,
+            journals = state.journals,
+            sanctuaryBlooms = apexState.sanctuaryBlooms,
+            recoveredDates = apexState.phoenixRecoveredDates,
+            today = todayDate
+        )
+    }
+    val todayMood = remember(todayKey, apexState.moodLogs) {
+        apexState.moodLogs.lastOrNull { it.dateKey == todayKey }
+    }
+    val activeUlyssesPact = remember(apexState.ulyssesPacts) {
+        apexState.ulyssesPacts.firstOrNull { it.status == UlyssesPactStatus.ACTIVE }
+    }
+    val activePactProgress = remember(
+        activeUlyssesPact,
+        state.habitRecords,
+        state.journals,
+        apexState.sanctuaryBlooms,
+        todayKey
+    ) {
+        activeUlyssesPact?.let { pact ->
+            ApexBehavioralEngine.evaluateUlyssesPactProgress(
+                pact = pact,
+                habitRecords = state.habitRecords,
+                journals = state.journals,
+                sanctuaryBlooms = apexState.sanctuaryBlooms,
+                today = todayDate
+            ).first
+        } ?: 0
+    }
+
+    LaunchedEffect(
+        todayKey,
+        state.habitRecords,
+        state.journals,
+        apexState.sanctuaryBlooms,
+        apexState.ulyssesPacts
+    ) {
+        viewModel.settleUlyssesPactsIfNeeded(
+            habitRecords = state.habitRecords,
+            journals = state.journals,
             today = todayDate
         )
     }
@@ -1133,7 +1216,13 @@ private fun DaySpaceUnlockedContent(
                                     sanctuaryBlooms = apexState.sanctuaryBlooms,
                                     onOpenTimeCapsules = { showTimeCapsuleDialog = true },
                                     onOpenFocusSanctuary = { showSanctuaryDialog = true },
-                                    onOpenAchievements = { showAchievementsDialog = true }
+                                    onOpenAchievements = { showAchievementsDialog = true },
+                                    lifeHeatmap = lifeHeatmap,
+                                    todayMood = todayMood,
+                                    onOpenMoodCompass = { showMoodCompassDialog = true },
+                                    activeUlyssesPact = activeUlyssesPact,
+                                    activePactProgress = activePactProgress,
+                                    onOpenUlyssesPact = { showUlyssesPactDialog = true }
                                 )
                             }
                         }
@@ -1636,7 +1725,19 @@ private fun DaySpaceUnlockedContent(
             lastChestReward = apexState.lastChestReward,
             onStartSuggestedFocus = { mins -> openFlowEntry(null, "", mins) },
             onClaimMysteryChest = { viewModel.claimDailyMysteryChest(todayKey) },
-            todayKey = todayKey
+            todayKey = todayKey,
+            selectedMorningEnergy = selectedMorningEnergy,
+            onSelectMorningEnergy = { level -> viewModel.setMorningEnergy(todayKey, level) },
+            phoenixRecovery = phoenixRecovery,
+            onClaimPhoenixRecovery = {
+                phoenixRecovery?.let { viewModel.claimPhoenixRecovery(todayKey, it.bonusXp) }
+            },
+            todayMood = todayMood,
+            onOpenMoodCompass = { showMoodCompassDialog = true },
+            activeUlyssesPact = activeUlyssesPact,
+            activePactProgress = activePactProgress,
+            onOpenUlyssesPact = { showUlyssesPactDialog = true },
+            totalXp = characterProfile.totalXp
         )
     }
 
@@ -1780,6 +1881,20 @@ private fun DaySpaceUnlockedContent(
             initialTitle = flowEntryInitialTitle,
             initialMinutes = flowEntryInitialMinutes,
             isEnglish = state.isEnglish,
+            selectedSoundMode = flowSoundMode,
+            soundVolume = flowSoundVolume,
+            onSelectSoundMode = { mode -> viewModel.setFlowSoundMode(mode) },
+            onChangeSoundVolume = { vol -> viewModel.setFlowSoundVolume(vol) },
+            onStartWithReward = { sessionTitle, minutes, rewardNote ->
+                showFlowEntryDialog = false
+                val targetTask = flowEntryTask ?: TaskEntity(title = sessionTitle)
+                viewModel.startFocusSession(
+                    task = targetTask.copy(title = sessionTitle),
+                    durationMinutes = minutes,
+                    isStopwatch = false,
+                    temptationReward = rewardNote
+                )
+            },
             onStartSession = { sessionTitle, minutes ->
                 showFlowEntryDialog = false
                 val targetTask = flowEntryTask ?: TaskEntity(title = sessionTitle)
@@ -1790,6 +1905,27 @@ private fun DaySpaceUnlockedContent(
                 )
             },
             onDismiss = { showFlowEntryDialog = false }
+        )
+    }
+
+    if (allowDialogs && showMoodCompassDialog) {
+        MoodCompassDialog(
+            recentLogs = apexState.moodLogs,
+            isEnglish = state.isEnglish,
+            onSelectEmotion = { word -> viewModel.logMoodEmotion(todayKey, word) },
+            onStartSuggestedFocus = { mins -> openFlowEntry(null, "", mins) },
+            onDismiss = { showMoodCompassDialog = false }
+        )
+    }
+
+    if (allowDialogs && showUlyssesPactDialog) {
+        UlyssesPactDialog(
+            pacts = apexState.ulyssesPacts,
+            activeProgress = activePactProgress,
+            totalXp = characterProfile.totalXp,
+            isEnglish = state.isEnglish,
+            onCreatePact = { type, stake -> viewModel.createUlyssesPact(type, stake) },
+            onDismiss = { showUlyssesPactDialog = false }
         )
     }
 

@@ -9,14 +9,20 @@ import com.dayspace.app.data.database.HabitRecordEntity
 import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.domain.model.ApexBehavioralEngine
+import com.dayspace.app.domain.model.MoodQuadrant
 import com.dayspace.app.domain.model.MysteryRewardType
 import com.dayspace.app.domain.model.ReadinessZone
 import com.dayspace.app.domain.model.SanctuaryBloom
 import com.dayspace.app.domain.model.SanctuarySpecies
 import com.dayspace.app.domain.model.TaskStatus
 import com.dayspace.app.domain.model.TimeCapsuleEntry
+import com.dayspace.app.domain.model.UlyssesPact
+import com.dayspace.app.domain.model.UlyssesPactStatus
+import com.dayspace.app.domain.model.UlyssesPactType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
@@ -173,5 +179,109 @@ class ApexBehavioralEngineTest {
         )
         assertTrue(profile.achievements.first { it.id == "overdrive_day" }.unlocked)
         assertTrue(profile.attributes.first { it.key == "DISCIPLINE" }.xp >= (3 * 18 + 3 * 30))
+        assertTrue(profile.attributes.all { it.nextActionVi.isNotBlank() && it.nextActionEn.isNotBlank() })
+        val scribeBadge = profile.achievements.first { it.id == "scribe_seven" }
+        assertFalse(scribeBadge.unlocked)
+        assertEquals(1, scribeBadge.currentValue)
+        assertEquals(7, scribeBadge.targetValue)
+    }
+
+    @Test
+    fun ulyssesPactEvaluation_tracksActiveWonAndFailedTransitions() {
+        val pact = UlyssesPact(
+            id = "p1",
+            type = UlyssesPactType.EVENING_CLOSURE_3D,
+            stakeXp = 50,
+            rewardXp = 100,
+            startDateKey = "2026-12-13",
+            endDateKey = "2026-12-16"
+        )
+        val partialJournals = listOf(
+            DailyJournalEntity(id = 1L, dateKey = "2026-12-13"),
+            DailyJournalEntity(id = 2L, dateKey = "2026-12-14")
+        )
+        val (activeCount, activeStatus) = ApexBehavioralEngine.evaluateUlyssesPactProgress(
+            pact = pact,
+            habitRecords = emptyList(),
+            journals = partialJournals,
+            sanctuaryBlooms = emptyList(),
+            today = today
+        )
+        assertEquals(2, activeCount)
+        assertEquals(UlyssesPactStatus.ACTIVE, activeStatus)
+
+        val (_, failedStatus) = ApexBehavioralEngine.evaluateUlyssesPactProgress(
+            pact = pact,
+            habitRecords = emptyList(),
+            journals = partialJournals,
+            sanctuaryBlooms = emptyList(),
+            today = today.plusDays(1)
+        )
+        assertEquals(UlyssesPactStatus.FAILED, failedStatus)
+
+        val (_, wonStatus) = ApexBehavioralEngine.evaluateUlyssesPactProgress(
+            pact = pact,
+            habitRecords = emptyList(),
+            journals = partialJournals + DailyJournalEntity(id = 3L, dateKey = "2026-12-16"),
+            sanctuaryBlooms = emptyList(),
+            today = today
+        )
+        assertEquals(UlyssesPactStatus.WON, wonStatus)
+    }
+
+    @Test
+    fun moodCompass_coversAllFourQuadrantsAndSixteenNuancedWords() {
+        assertEquals(16, ApexBehavioralEngine.moodCompassWords.size)
+        MoodQuadrant.entries.forEach { q ->
+            assertEquals(4, ApexBehavioralEngine.moodCompassWords.count { it.quadrant == q })
+        }
+        val anxious = ApexBehavioralEngine.findEmotionWord("anxious")
+        assertNotNull(anxious)
+        assertEquals(10, anxious?.suggestedFocusMinutes)
+    }
+
+    @Test
+    fun lifeHeatmapAndPhoenixRecovery_compute84DaysAndGentleRestart() {
+        val records = listOf("2026-12-10", "2026-12-11", "2026-12-12").map {
+            HabitRecordEntity(habitId = 1L, dateKey = it, completed = true)
+        }
+        val heatmap = ApexBehavioralEngine.buildLifeHeatmap(
+            tasks = emptyList(),
+            habitRecords = records,
+            journals = listOf(DailyJournalEntity(id = 1L, dateKey = "2026-12-12")),
+            sanctuaryBlooms = emptyList(),
+            today = today,
+            totalDays = 84,
+            zoneId = zone
+        )
+        assertEquals(84, heatmap.days.size)
+        assertEquals(3, heatmap.activeDaysCount)
+        assertEquals(3, heatmap.bestChain)
+
+        // Inactive on Dec 13, 14, 15 (>=2 days) -> Phoenix recovery triggers on Dec 16
+        val recovery = ApexBehavioralEngine.detectPhoenixRecovery(
+            tasks = emptyList(),
+            habitRecords = records,
+            journals = emptyList(),
+            sanctuaryBlooms = emptyList(),
+            recoveredDates = emptySet(),
+            today = today,
+            zoneId = zone
+        )
+        assertNotNull(recovery)
+        assertEquals(3, recovery?.inactiveDays)
+
+        // Dismissed today -> null
+        assertNull(
+            ApexBehavioralEngine.detectPhoenixRecovery(
+                tasks = emptyList(),
+                habitRecords = records,
+                journals = emptyList(),
+                sanctuaryBlooms = emptyList(),
+                recoveredDates = setOf(today.toString()),
+                today = today,
+                zoneId = zone
+            )
+        )
     }
 }
