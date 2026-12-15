@@ -1,6 +1,6 @@
 {
-  "versionCode": 124,
-  "versionName": "1.1.23",
-  "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Cân chỉnh lại độ rộng bong bóng chat (332dp), viền thẻ hành động 0.8dp thanh mảnh và chip gợi ý 1 dòng gọn gàng"
+  "versionCode": 125,
+  "versionName": "1.1.24",
+  "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Continental_DM/main/releases/Vanguard_Aim-debug.apk",
+  "changelog": "• Đổi logo ứng dụng mới chuẩn SVG (Classic Light) và cập nhật liên kết phát hành sang kho lưu trữ Continental_DM"
 }

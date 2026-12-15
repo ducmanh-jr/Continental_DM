@@ -8,9 +8,9 @@
 
 ## 📥 Tải về & Cài đặt APK trên Android
 
-👉 **[Tải ngay Vanguard_Aim-debug.apk (v1.0.0 · 20.5 MB)](https://github.com/ducmanh-jr/Vanguard_Aim/raw/main/releases/Vanguard_Aim-debug.apk)**
+👉 **[Tải ngay Vanguard_Aim-debug.apk (v1.1.24 · 23.1 MB)](https://github.com/ducmanh-jr/Continental_DM/raw/main/releases/Vanguard_Aim-debug.apk)**
 
-*(Hoặc mở thư mục [`releases/Vanguard_Aim-debug.apk`](https://github.com/ducmanh-jr/Vanguard_Aim/blob/main/releases/Vanguard_Aim-debug.apk) và nhấn **Download raw file**.)*
+*(Hoặc mở thư mục [`releases/Vanguard_Aim-debug.apk`](https://github.com/ducmanh-jr/Continental_DM/blob/main/releases/Vanguard_Aim-debug.apk) và nhấn **Download raw file**.)*
 
 ### Hướng dẫn cài đặt nhanh
 1. Nhấn vào liên kết tải `Vanguard_Aim-debug.apk` *(tệp phát hành chính thức của Continental DM trên GitHub)* ở trên bằng trình duyệt trên điện thoại Android.

@@ -651,10 +651,10 @@ class DaySpaceUnitTest {
 
     @Test
     fun feedLinks_detectsBareDeveloperDomainsWithoutScheme() {
-        val prose = "Repo: github.com/ducmanh-jr/Vanguard_Aim, issue tại stackoverflow.com/questions/123 và design figma.com/file/abc."
+        val prose = "Repo: github.com/ducmanh-jr/Continental_DM, issue tại stackoverflow.com/questions/123 và design figma.com/file/abc."
         val links = extractTextLinks(prose)
         assertEquals(3, links.size)
-        assertEquals("https://github.com/ducmanh-jr/Vanguard_Aim", links[0].normalizedUrl)
+        assertEquals("https://github.com/ducmanh-jr/Continental_DM", links[0].normalizedUrl)
         assertEquals("https://stackoverflow.com/questions/123", links[1].normalizedUrl)
         assertEquals("https://figma.com/file/abc", links[2].normalizedUrl)
     }

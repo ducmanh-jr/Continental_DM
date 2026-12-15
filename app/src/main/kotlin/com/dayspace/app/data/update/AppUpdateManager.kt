@@ -36,7 +36,7 @@ sealed interface UpdateCheckResult {
 
 object AppUpdateManager {
     private const val VERSION_CHECK_URL =
-        "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/version.json"
+        "https://raw.githubusercontent.com/ducmanh-jr/Continental_DM/main/releases/version.json"
 
     fun getCurrentVersionCode(context: Context): Long {
         val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -70,7 +70,7 @@ object AppUpdateManager {
                 val apkFile = json.optString("apkFile", "")
                 val apkUrl = rawApkUrl.ifBlank {
                     if (apkFile.isNotBlank()) {
-                        "https://raw.githubusercontent.com/ducmanh-jr/Vanguard_Aim/main/releases/$apkFile"
+                        "https://raw.githubusercontent.com/ducmanh-jr/Continental_DM/main/releases/$apkFile"
                     } else {
                         ""
                     }
