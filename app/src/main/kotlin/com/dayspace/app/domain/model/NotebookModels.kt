@@ -57,6 +57,13 @@ data class NotebookPage(
     val lines: List<NotebookRenderedLine>
 )
 
+data class NotebookTapEvaluation(
+    val canWrite: Boolean,
+    val metaRowIndex: Int,
+    val contentRowIndex: Int,
+    val freeRowsOnPage: Int
+)
+
 object NotebookPaginator {
     const val LINES_PER_PAGE = 20
     private const val MAX_CHARS_PER_LINE = 38
@@ -99,7 +106,8 @@ object NotebookPaginator {
 
         entries.forEachIndexed { index, entry ->
             val entryLines = buildEntryLines(entry, isEnglish, maxCharsPerLine, lineWrapper)
-            if (entry.startsNewPage && currentPage.isNotEmpty()) {
+            val minLinesToStart = entryLines.size.coerceAtMost(2)
+            if (currentPage.isNotEmpty() && (entry.startsNewPage || currentPage.size + minLinesToStart > maxLinesPerPage)) {
                 currentPage = mutableListOf()
                 pages += currentPage
             }
@@ -112,7 +120,8 @@ object NotebookPaginator {
                 currentPage += line
             }
 
-            if (index < entries.lastIndex && currentPage.size < maxLinesPerPage) {
+            val nextEntry = entries.getOrNull(index + 1)
+            if (nextEntry != null && !nextEntry.startsNewPage && currentPage.size <= maxLinesPerPage - 3) {
                 currentPage += NotebookRenderedLine(
                     entryId = entry.id,
                     text = "",
@@ -130,6 +139,34 @@ object NotebookPaginator {
         }
     }
 
+    fun evaluateEmptyRowTap(
+        page: NotebookPage,
+        tappedRowIndex: Int,
+        maxLinesPerPage: Int = LINES_PER_PAGE
+    ): NotebookTapEvaluation {
+        val used = page.lines.size.coerceIn(0, maxLinesPerPage)
+        val freeRows = (maxLinesPerPage - used).coerceAtLeast(0)
+        if (tappedRowIndex !in used until maxLinesPerPage || freeRows < 2) {
+            return NotebookTapEvaluation(
+                canWrite = false,
+                metaRowIndex = -1,
+                contentRowIndex = -1,
+                freeRowsOnPage = freeRows
+            )
+        }
+        val metaRow = when {
+            used == 0 -> 0
+            used <= maxLinesPerPage - 3 -> used + 1
+            else -> used
+        }
+        return NotebookTapEvaluation(
+            canWrite = true,
+            metaRowIndex = metaRow,
+            contentRowIndex = metaRow + 1,
+            freeRowsOnPage = freeRows
+        )
+    }
+
     private fun buildEntryLines(
         entry: NotebookEntry,
         isEnglish: Boolean,
@@ -143,6 +180,8 @@ object NotebookPaginator {
             kind = NotebookLineKind.META
         )
         val cleanTitle = entry.title.trim()
+        val normalizedBody = entry.body.replace("\r\n", "\n").replace('\r', '\n').trimEnd()
+        val bodyDuplicatesTitle = cleanTitle.isNotEmpty() && normalizedBody.trim() == cleanTitle
         if (cleanTitle.isNotEmpty()) {
             val wrappedTitle = lineWrapper?.invoke(cleanTitle, true) ?: wrapText(cleanTitle, maxCharsPerLine)
             wrappedTitle.forEach { line ->
@@ -153,23 +192,25 @@ object NotebookPaginator {
                 )
             }
         }
-        val bodyParagraphs = entry.body.trimEnd().split('\n')
-        bodyParagraphs.forEach { para ->
-            if (para.isBlank()) {
-                out += NotebookRenderedLine(
-                    entryId = entry.id,
-                    text = "",
-                    kind = NotebookLineKind.BODY
-                )
-            } else {
-                val trimmed = para.trim()
-                val wrappedBody = lineWrapper?.invoke(trimmed, false) ?: wrapText(trimmed, maxCharsPerLine)
-                wrappedBody.forEach { wrapped ->
+        if (normalizedBody.isNotBlank() && !bodyDuplicatesTitle) {
+            val bodyParagraphs = normalizedBody.split('\n')
+            bodyParagraphs.forEach { para ->
+                if (para.isBlank()) {
                     out += NotebookRenderedLine(
                         entryId = entry.id,
-                        text = wrapped,
+                        text = "",
                         kind = NotebookLineKind.BODY
                     )
+                } else {
+                    val trimmed = para.trim()
+                    val wrappedBody = lineWrapper?.invoke(trimmed, false) ?: wrapText(trimmed, maxCharsPerLine)
+                    wrappedBody.forEach { wrapped ->
+                        out += NotebookRenderedLine(
+                            entryId = entry.id,
+                            text = wrapped,
+                            kind = NotebookLineKind.BODY
+                        )
+                    }
                 }
             }
         }

@@ -61,13 +61,14 @@ object NotebookStorage {
         return buildList(arr.length()) {
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
+                val title = obj.optString("title", "")
                 val body = obj.optString("body", "")
-                if (body.isBlank()) continue
+                if (body.isBlank() && title.isBlank()) continue
                 add(
                     NotebookEntry(
                         id = obj.optLong("id", System.currentTimeMillis() + i),
                         timestampMillis = obj.optLong("ts", System.currentTimeMillis()),
-                        title = obj.optString("title", ""),
+                        title = title,
                         body = body,
                         startsNewPage = obj.optBoolean("newPage", false)
                     )

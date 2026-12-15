@@ -688,7 +688,9 @@ private fun DaySpaceUnlockedContent(
                                         images = nbImages,
                                         hasTrailingBlankPage = nbBlank,
                                         isEnglish = state.isEnglish,
-                                        onAddEntry = { title, body -> viewModel.addNotebookEntry(currentNb, title, body) },
+                                        onAddEntry = { title, body, insertAfterEntryId ->
+                                            viewModel.addNotebookEntry(currentNb, title, body, insertAfterEntryId)
+                                        },
                                         onUpdateEntry = { id, title, body -> viewModel.updateNotebookEntry(currentNb, id, title, body) },
                                         onNewPage = { viewModel.startNewNotebookPage(currentNb) },
                                         onDeleteEntry = { id -> viewModel.deleteNotebookEntry(currentNb, id) },

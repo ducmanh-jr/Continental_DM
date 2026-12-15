@@ -427,37 +427,54 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         _activeNotebook.value = kind
     }
 
-    fun addNotebookEntry(kind: NotebookKind, title: String, body: String) {
+    fun addNotebookEntry(
+        kind: NotebookKind,
+        title: String,
+        body: String,
+        insertAfterEntryId: Long? = null
+    ) {
+        val cleanTitle = title.trim()
         val cleanBody = body.trim()
-        if (cleanBody.isEmpty()) return
+        if (cleanBody.isEmpty() && cleanTitle.isEmpty()) return
         val cur = _notebookData.value
         val now = System.currentTimeMillis()
+        fun insertEntry(
+            entries: List<NotebookEntry>,
+            trailingBlank: Boolean
+        ): Pair<List<NotebookEntry>, Boolean> {
+            val nextId = maxOf(now, (entries.maxOfOrNull { it.id } ?: 0L) + 1L)
+            val anchorIdx = if (insertAfterEntryId != null) {
+                entries.indexOfFirst { it.id == insertAfterEntryId }
+            } else -1
+            if (anchorIdx >= 0) {
+                val inserted = NotebookEntry(
+                    id = nextId,
+                    timestampMillis = now,
+                    title = cleanTitle,
+                    body = cleanBody,
+                    startsNewPage = false
+                )
+                val nextList = entries.toMutableList().apply { add(anchorIdx + 1, inserted) }
+                return nextList to trailingBlank
+            }
+            val appended = NotebookEntry(
+                id = nextId,
+                timestampMillis = now,
+                title = cleanTitle,
+                body = cleanBody,
+                startsNewPage = trailingBlank
+            )
+            return (entries + appended) to false
+        }
+
         val updated = when (kind) {
             NotebookKind.JOURNAL -> {
-                val entry = NotebookEntry(
-                    id = now,
-                    timestampMillis = now,
-                    title = title.trim(),
-                    body = cleanBody,
-                    startsNewPage = cur.journalTrailingBlankPage
-                )
-                cur.copy(
-                    journalEntries = cur.journalEntries + entry,
-                    journalTrailingBlankPage = false
-                )
+                val (nextEntries, nextBlank) = insertEntry(cur.journalEntries, cur.journalTrailingBlankPage)
+                cur.copy(journalEntries = nextEntries, journalTrailingBlankPage = nextBlank)
             }
             NotebookKind.NOTE -> {
-                val entry = NotebookEntry(
-                    id = now,
-                    timestampMillis = now,
-                    title = title.trim(),
-                    body = cleanBody,
-                    startsNewPage = cur.noteTrailingBlankPage
-                )
-                cur.copy(
-                    noteEntries = cur.noteEntries + entry,
-                    noteTrailingBlankPage = false
-                )
+                val (nextEntries, nextBlank) = insertEntry(cur.noteEntries, cur.noteTrailingBlankPage)
+                cur.copy(noteEntries = nextEntries, noteTrailingBlankPage = nextBlank)
             }
         }
         _notebookData.value = updated
@@ -477,18 +494,26 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun deleteNotebookEntry(kind: NotebookKind, entryId: Long) {
         val cur = _notebookData.value
         val updated = when (kind) {
-            NotebookKind.JOURNAL -> cur.copy(
-                journalEntries = cur.journalEntries.filterNot { it.id == entryId },
-                journalImages = cur.journalImages.map { img ->
-                    if (img.targetEntryId == entryId) img.copy(targetEntryId = null) else img
-                }
-            )
-            NotebookKind.NOTE -> cur.copy(
-                noteEntries = cur.noteEntries.filterNot { it.id == entryId },
-                noteImages = cur.noteImages.map { img ->
-                    if (img.targetEntryId == entryId) img.copy(targetEntryId = null) else img
-                }
-            )
+            NotebookKind.JOURNAL -> {
+                val remaining = cur.journalEntries.filterNot { it.id == entryId }
+                cur.copy(
+                    journalEntries = remaining,
+                    journalTrailingBlankPage = if (remaining.isEmpty()) false else cur.journalTrailingBlankPage,
+                    journalImages = cur.journalImages.map { img ->
+                        if (img.targetEntryId == entryId) img.copy(targetEntryId = null) else img
+                    }
+                )
+            }
+            NotebookKind.NOTE -> {
+                val remaining = cur.noteEntries.filterNot { it.id == entryId }
+                cur.copy(
+                    noteEntries = remaining,
+                    noteTrailingBlankPage = if (remaining.isEmpty()) false else cur.noteTrailingBlankPage,
+                    noteImages = cur.noteImages.map { img ->
+                        if (img.targetEntryId == entryId) img.copy(targetEntryId = null) else img
+                    }
+                )
+            }
         }
         _notebookData.value = updated
         NotebookStorage.save(getApplication(), updated)
@@ -498,17 +523,16 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         val cleanBody = body.trim()
         val cleanTitle = title.trim()
         if (cleanBody.isEmpty() && cleanTitle.isEmpty()) return
-        val finalBody = cleanBody.ifEmpty { cleanTitle }
         val cur = _notebookData.value
         val updated = when (kind) {
             NotebookKind.JOURNAL -> cur.copy(
                 journalEntries = cur.journalEntries.map { e ->
-                    if (e.id == entryId) e.copy(title = cleanTitle, body = finalBody) else e
+                    if (e.id == entryId) e.copy(title = cleanTitle, body = cleanBody) else e
                 }
             )
             NotebookKind.NOTE -> cur.copy(
                 noteEntries = cur.noteEntries.map { e ->
-                    if (e.id == entryId) e.copy(title = cleanTitle, body = finalBody) else e
+                    if (e.id == entryId) e.copy(title = cleanTitle, body = cleanBody) else e
                 }
             )
         }

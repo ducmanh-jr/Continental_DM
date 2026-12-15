@@ -1,6 +1,6 @@
 {
-  "versionCode": 127,
-  "versionName": "1.1.26",
+  "versionCode": 128,
+  "versionName": "1.1.27",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Continental_DM/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Ẩn mã PIN Nhật ký & mã PIN bảo mật bằng dấu chấm khi mở lại cài đặt\n• Sửa lỗi viết nhật ký nhiều lần trong cùng trang không bị tự động nhảy sang trang mới khi chưa bấm Sang trang"
+  "changelog": "• Chia rõ từng ô dòng trống trong Quyển vở Nhật ký, nhấn để sáng dịu và mở viết khi đủ tối thiểu 2 ô (1 ô ngày giờ + 1 ô nội dung)\n• Xử lý toàn diện các trường biên phân trang, tránh tách lẻ dòng ngày giờ ở cuối trang và hỗ trợ viết tiếp vào trang trước còn trống"
 }

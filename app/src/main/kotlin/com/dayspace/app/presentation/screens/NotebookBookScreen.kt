@@ -6,6 +6,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -15,6 +17,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -79,6 +82,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -92,6 +97,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -113,6 +119,7 @@ import com.dayspace.app.domain.model.NotebookLineKind
 import com.dayspace.app.domain.model.NotebookPage
 import com.dayspace.app.domain.model.NotebookPaginator
 import com.dayspace.app.ui.theme.DaySpaceTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.roundToInt
@@ -125,7 +132,7 @@ fun NotebookBookScreen(
     images: List<NotebookImageAttachment> = emptyList(),
     hasTrailingBlankPage: Boolean,
     isEnglish: Boolean,
-    onAddEntry: (title: String, body: String) -> Unit,
+    onAddEntry: (title: String, body: String, insertAfterEntryId: Long?) -> Unit,
     onUpdateEntry: (entryId: Long, title: String, body: String) -> Unit = { _, _, _ -> },
     onNewPage: () -> Unit,
     onDeleteEntry: (Long) -> Unit,
@@ -141,6 +148,8 @@ fun NotebookBookScreen(
     val textMeasurer = rememberTextMeasurer()
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val bodyFocusRequester = remember { FocusRequester() }
     val availableLineWidthPx = remember(configuration.screenWidthDp, density) {
         with(density) { (configuration.screenWidthDp.dp - 92.dp).toPx().roundToInt().coerceAtLeast(120) }
     }
@@ -173,18 +182,46 @@ fun NotebookBookScreen(
         pageCount = { pages.size }
     )
 
-    // Auto-jump to the latest active page whenever a new page is added or entry overflows
-    LaunchedEffect(pages.size) {
-        if (pages.isNotEmpty()) {
-            pagerState.animateScrollToPage(pages.lastIndex)
-        }
-    }
-
     var titleInput by remember { mutableStateOf("") }
     var bodyInput by remember { mutableStateOf("") }
     var editingEntry by remember { mutableStateOf<NotebookEntry?>(null) }
     var deleteConfirmEntryId by remember { mutableStateOf<Long?>(null) }
     var editingImageDraft by remember { mutableStateOf<NotebookImageAttachment?>(null) }
+    var prevPageCount by remember { mutableIntStateOf(pages.size) }
+    var suppressNextAutoScroll by remember { mutableStateOf(false) }
+    var targetInsertAfterEntryId by remember { mutableStateOf<Long?>(null) }
+    var targetInsertPageNum by remember { mutableStateOf<Int?>(null) }
+    var selectedSlotPageNum by remember { mutableStateOf<Int?>(null) }
+    var selectedMetaRow by remember { mutableIntStateOf(-1) }
+    var selectedContentRow by remember { mutableIntStateOf(-1) }
+    var pulsedCellPageNum by remember { mutableStateOf<Int?>(null) }
+    var pulsedCellRow by remember { mutableIntStateOf(-1) }
+    var pulsedCellAccepted by remember { mutableStateOf(true) }
+    var pulseToken by remember { mutableIntStateOf(0) }
+    var slotNoticeText by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(pulseToken) {
+        if (pulseToken > 0) {
+            delay(440L)
+            pulsedCellRow = -1
+        }
+    }
+
+    LaunchedEffect(slotNoticeText) {
+        if (slotNoticeText != null) {
+            delay(2800L)
+            slotNoticeText = null
+        }
+    }
+
+    // Only auto-jump to latest page when pages grow from appending/new page, never on mid-book inserts or deletes
+    LaunchedEffect(pages.size) {
+        if (pages.size > prevPageCount && !suppressNextAutoScroll && pages.isNotEmpty()) {
+            pagerState.animateScrollToPage(pages.lastIndex)
+        }
+        suppressNextAutoScroll = false
+        prevPageCount = pages.size
+    }
 
     val imagePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -214,9 +251,16 @@ fun NotebookBookScreen(
         val cleanTitle = titleInput.trim()
         if (cleanBody.isNotEmpty() || cleanTitle.isNotEmpty()) {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onAddEntry(cleanTitle, cleanBody.ifEmpty { cleanTitle })
+            val anchorId = targetInsertAfterEntryId
+            suppressNextAutoScroll = anchorId != null
+            onAddEntry(cleanTitle, cleanBody, anchorId)
             titleInput = ""
             bodyInput = ""
+            targetInsertAfterEntryId = null
+            targetInsertPageNum = null
+            selectedSlotPageNum = null
+            selectedMetaRow = -1
+            selectedContentRow = -1
         }
     }
 
@@ -326,7 +370,28 @@ fun NotebookBookScreen(
                             .clip(RoundedCornerShape(16.dp))
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onNewPage()
+                                targetInsertAfterEntryId = null
+                                targetInsertPageNum = null
+                                selectedSlotPageNum = null
+                                selectedMetaRow = -1
+                                selectedContentRow = -1
+                                if (entries.isEmpty()) {
+                                    slotNoticeText = if (isEnglish) {
+                                        "Already on blank page 1"
+                                    } else {
+                                        "Bạn đang ở trang 1 trống"
+                                    }
+                                } else if (hasTrailingBlankPage) {
+                                    scope.launch { pagerState.animateScrollToPage(pages.lastIndex) }
+                                    slotNoticeText = if (isEnglish) {
+                                        "Already on a new blank page"
+                                    } else {
+                                        "Đã mở sẵn trang trống mới"
+                                    }
+                                } else {
+                                    suppressNextAutoScroll = false
+                                    onNewPage()
+                                }
                             }
                     ) {
                         Row(
@@ -352,13 +417,22 @@ fun NotebookBookScreen(
             }
         }
 
-    // Keep draft image on whichever page the user navigates to while placing it
+    // Keep draft image on whichever page the user navigates to & reset stale slot highlight on page change
     LaunchedEffect(pagerState.currentPage) {
+        val currentPageNum = pagerState.currentPage + 1
+        if (targetInsertPageNum != null && targetInsertPageNum != currentPageNum) {
+            targetInsertAfterEntryId = null
+            targetInsertPageNum = null
+        }
+        if (selectedSlotPageNum != null && selectedSlotPageNum != currentPageNum) {
+            selectedSlotPageNum = null
+            selectedMetaRow = -1
+            selectedContentRow = -1
+        }
         val draft = editingImageDraft
         if (draft != null) {
-            val targetPage = pagerState.currentPage + 1
-            if (draft.pageNumber != targetPage) {
-                editingImageDraft = draft.copy(pageNumber = targetPage)
+            if (draft.pageNumber != currentPageNum) {
+                editingImageDraft = draft.copy(pageNumber = currentPageNum)
             }
         }
     }
@@ -374,8 +448,10 @@ fun NotebookBookScreen(
         ) { pageIdx ->
             val page = pages[pageIdx]
             val draft = editingImageDraft
-            val pageImages = remember(images, page.pageNumber, draft?.id) {
-                images.filter { it.pageNumber == page.pageNumber && it.id != draft?.id }
+            val pageImages = remember(images, page.pageNumber, pages.size, draft?.id) {
+                images.filter {
+                    it.id != draft?.id && it.pageNumber.coerceIn(1, pages.size) == page.pageNumber
+                }
             }
             RuledNotebookPageCard(
                 page = page,
@@ -388,6 +464,44 @@ fun NotebookBookScreen(
                 accentIndigo = accentIndigo,
                 isDark = isDark,
                 isEnglish = isEnglish,
+                selectedMetaRow = if (selectedSlotPageNum == page.pageNumber) selectedMetaRow else -1,
+                selectedContentRow = if (selectedSlotPageNum == page.pageNumber) selectedContentRow else -1,
+                pulsedRow = if (pulsedCellPageNum == page.pageNumber) pulsedCellRow else -1,
+                pulsedAccepted = pulsedCellAccepted,
+                onTapEmptyRow = { tappedRow ->
+                    if (editingImageDraft != null) return@RuledNotebookPageCard
+                    val eval = NotebookPaginator.evaluateEmptyRowTap(page, tappedRow)
+                    pulsedCellPageNum = page.pageNumber
+                    pulsedCellRow = tappedRow
+                    pulsedCellAccepted = eval.canWrite
+                    pulseToken += 1
+                    if (eval.canWrite) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        selectedSlotPageNum = page.pageNumber
+                        selectedMetaRow = eval.metaRowIndex
+                        selectedContentRow = eval.contentRowIndex
+                        slotNoticeText = null
+                        if (page.pageNumber < pages.size) {
+                            targetInsertAfterEntryId = page.lines.lastOrNull()?.entryId
+                            targetInsertPageNum = page.pageNumber
+                        } else {
+                            targetInsertAfterEntryId = null
+                            targetInsertPageNum = null
+                        }
+                        runCatching { bodyFocusRequester.requestFocus() }
+                        keyboardController?.show()
+                    } else {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        selectedSlotPageNum = null
+                        selectedMetaRow = -1
+                        selectedContentRow = -1
+                        slotNoticeText = if (isEnglish) {
+                            "Need at least 2 free lines (1 for date/time + 1 for text). Tap 'New page' to continue."
+                        } else {
+                            "Cần ít nhất 2 dòng trống (1 dòng thứ/ngày/giờ + 1 dòng nội dung). Bấm 'Sang trang' để viết tiếp."
+                        }
+                    }
+                },
                 onTapEntry = { entryId ->
                     if (editingImageDraft == null) {
                         editingEntry = entries.firstOrNull { it.id == entryId }
@@ -439,6 +553,62 @@ fun NotebookBookScreen(
                 }
             )
         } else {
+        if (slotNoticeText != null || targetInsertPageNum != null) {
+            val noticeIsWarn = slotNoticeText != null
+            Surface(
+                color = if (noticeIsWarn) {
+                    Color(0xFFF59E0B).copy(alpha = if (isDark) 0.18f else 0.12f)
+                } else {
+                    softLavender
+                },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 2.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = slotNoticeText ?: if (isEnglish) {
+                            "Writing on Page $targetInsertPageNum"
+                        } else {
+                            "Đang viết tiếp vào Trang $targetInsertPageNum"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (noticeIsWarn) {
+                            if (isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
+                        } else {
+                            accentIndigo
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = null,
+                        tint = if (noticeIsWarn) {
+                            if (isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
+                        } else {
+                            accentIndigo
+                        },
+                        modifier = Modifier
+                            .size(16.dp)
+                            .clickable {
+                                slotNoticeText = null
+                                targetInsertAfterEntryId = null
+                                targetInsertPageNum = null
+                                selectedSlotPageNum = null
+                                selectedMetaRow = -1
+                                selectedContentRow = -1
+                            }
+                    )
+                }
+            }
+        }
         // Floating Feed-Style Composer Bar (stays above IME keyboard)
         Surface(
             color = if (isDark) MaterialTheme.colorScheme.surface else Color.White,
@@ -511,6 +681,7 @@ fun NotebookBookScreen(
                         },
                         modifier = Modifier
                             .weight(1f)
+                            .focusRequester(bodyFocusRequester)
                             .padding(vertical = 4.dp)
                     )
                     Surface(
@@ -894,6 +1065,11 @@ private fun RuledNotebookPageCard(
     accentIndigo: Color,
     isDark: Boolean,
     isEnglish: Boolean,
+    selectedMetaRow: Int = -1,
+    selectedContentRow: Int = -1,
+    pulsedRow: Int = -1,
+    pulsedAccepted: Boolean = true,
+    onTapEmptyRow: (Int) -> Unit = {},
     onTapEntry: (Long) -> Unit,
     onLongPressEntry: (Long) -> Unit,
     onTapImage: (NotebookImageAttachment) -> Unit,
@@ -954,17 +1130,50 @@ private fun RuledNotebookPageCard(
                     Column(modifier = Modifier.fillMaxWidth()) {
                         for (rowIdx in 0 until NotebookPaginator.LINES_PER_PAGE) {
                             val line = page.lines.getOrNull(rowIdx)
+                            val isEmptyRow = line == null
+                            val isPulsed = pulsedRow == rowIdx
+                            val isSelectedTarget = isEmptyRow && (rowIdx == selectedMetaRow || rowIdx == selectedContentRow)
+                            val targetSlotBg = when {
+                                isPulsed && pulsedAccepted -> accentIndigo.copy(alpha = if (isDark) 0.24f else 0.16f)
+                                isPulsed && !pulsedAccepted -> Color(0xFFF59E0B).copy(alpha = if (isDark) 0.24f else 0.18f)
+                                isSelectedTarget -> accentIndigo.copy(alpha = if (isDark) 0.14f else 0.08f)
+                                isEmptyRow -> ruleColor.copy(alpha = if (isDark) 0.14f else 0.20f)
+                                else -> Color.Transparent
+                            }
+                            val slotBg by animateColorAsState(
+                                targetValue = targetSlotBg,
+                                animationSpec = tween(durationMillis = 280),
+                                label = "notebookSlotBg_$rowIdx"
+                            )
+                            val slotBorder = when {
+                                isPulsed && pulsedAccepted -> accentIndigo.copy(alpha = 0.45f)
+                                isPulsed && !pulsedAccepted -> Color(0xFFF59E0B).copy(alpha = 0.55f)
+                                isSelectedTarget -> accentIndigo.copy(alpha = 0.28f)
+                                isEmptyRow -> ruleColor.copy(alpha = if (isDark) 0.28f else 0.36f)
+                                else -> Color.Transparent
+                            }
+
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(lineHeightDp)
                                     .then(
-                                        if (line != null && line.kind != NotebookLineKind.SPACER) {
-                                            Modifier.combinedClickable(
-                                                onClick = { onTapEntry(line.entryId) },
-                                                onLongClick = { onLongPressEntry(line.entryId) }
-                                            )
-                                        } else Modifier
+                                        when {
+                                            line != null && line.kind != NotebookLineKind.SPACER -> {
+                                                Modifier.combinedClickable(
+                                                    onClick = { onTapEntry(line.entryId) },
+                                                    onLongClick = { onLongPressEntry(line.entryId) }
+                                                )
+                                            }
+                                            isEmptyRow -> {
+                                                Modifier.clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null,
+                                                    onClick = { onTapEmptyRow(rowIdx) }
+                                                )
+                                            }
+                                            else -> Modifier
+                                        }
                                     )
                             ) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
@@ -974,6 +1183,41 @@ private fun RuledNotebookPageCard(
                                         end = Offset(size.width, size.height - 0.5.dp.toPx()),
                                         strokeWidth = 0.85.dp.toPx()
                                     )
+                                }
+
+                                if (isEmptyRow) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(start = 42.dp, end = 10.dp, top = 2.dp, bottom = 3.dp)
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(slotBg)
+                                            .border(0.6.dp, slotBorder, RoundedCornerShape(6.dp))
+                                    ) {
+                                        if (rowIdx == selectedMetaRow || rowIdx == selectedContentRow) {
+                                            val previewHint = remember(rowIdx, selectedMetaRow, isEnglish) {
+                                                if (rowIdx == selectedMetaRow) {
+                                                    NotebookPaginator.formatTimestampMeta(System.currentTimeMillis(), isEnglish)
+                                                } else {
+                                                    if (isEnglish) "Write content..." else "Viết nội dung vào dòng này..."
+                                                }
+                                            }
+                                            Text(
+                                                text = previewHint,
+                                                style = TextStyle(
+                                                    fontSize = if (rowIdx == selectedMetaRow) 10.5.sp else 12.sp,
+                                                    fontWeight = if (rowIdx == selectedMetaRow) FontWeight.SemiBold else FontWeight.Normal,
+                                                    color = accentIndigo.copy(alpha = 0.65f),
+                                                    platformStyle = PlatformTextStyle(includeFontPadding = false)
+                                                ),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier
+                                                    .align(Alignment.CenterStart)
+                                                    .padding(horizontal = 6.dp)
+                                            )
+                                        }
+                                    }
                                 }
 
                                 if (line != null && line.text.isNotEmpty()) {
@@ -1017,7 +1261,7 @@ private fun RuledNotebookPageCard(
                 }
             }
 
-            if (page.lines.isEmpty() && pageImages.isEmpty()) {
+            if (page.lines.isEmpty() && pageImages.isEmpty() && selectedMetaRow < 0) {
                 Text(
                     text = if (isEnglish) {
                         "Blank page ${page.pageNumber}\nWrite below to start..."
