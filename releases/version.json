@@ -1,6 +1,6 @@
 {
-  "versionCode": 125,
-  "versionName": "1.1.24",
+  "versionCode": 126,
+  "versionName": "1.1.25",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Continental_DM/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Đổi logo ứng dụng mới chuẩn SVG (Classic Light) và cập nhật liên kết phát hành sang kho lưu trữ Continental_DM"
+  "changelog": "• Đảo màu logo sang nền đen tối giản với biểu tượng vòng tròn trắng (nai sừng tấm âm bản đen)"
 }
