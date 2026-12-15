@@ -140,7 +140,8 @@ fun PlansScreen(
     onReportTargetRect: (PortalDestination, Rect) -> Unit = { _, _ -> },
     goalScopeFilter: String = "ALL",
     onPlansSectionChanged: (Int) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    bonusShields: Int = 0
 ) {
     val isEn = state.isEnglish
     val haptic = LocalHapticFeedback.current
@@ -1063,7 +1064,8 @@ fun PlansScreen(
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             overflowHabit = habit
                                         },
-                                        onMoreClick = { overflowHabit = habit }
+                                        onMoreClick = { overflowHabit = habit },
+                                        bonusShields = bonusShields
                                     )
                                 }
                             }

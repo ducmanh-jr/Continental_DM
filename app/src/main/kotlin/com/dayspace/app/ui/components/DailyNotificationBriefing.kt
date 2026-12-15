@@ -84,10 +84,13 @@ import com.dayspace.app.data.database.FeedPostEntity
 import com.dayspace.app.data.update.AppUpdateInfo
 import com.dayspace.app.data.update.UpdateDownloadState
 import com.dayspace.app.domain.model.DailyMomentumSnapshot
+import com.dayspace.app.domain.model.DailyQuestItem
 import com.dayspace.app.domain.model.FreshStartAction
 import com.dayspace.app.domain.model.FreshStartPrompt
+import com.dayspace.app.domain.model.MorningReadinessSnapshot
 import com.dayspace.app.domain.model.MotivationalQuote
 import com.dayspace.app.domain.model.MotivationalQuotes
+import com.dayspace.app.domain.model.MysteryChestReward
 import com.dayspace.app.domain.model.QuoteCategory
 import com.dayspace.app.domain.model.ResurfacedKnowledge
 import com.dayspace.app.ui.theme.DaySpaceTheme
@@ -135,7 +138,14 @@ fun DailyNotificationBriefingSheet(
     onDismissResurfaced: (String) -> Unit = {},
     freshStartPrompt: FreshStartPrompt? = null,
     onTriggerFreshStart: (FreshStartAction) -> Unit = {},
-    onDismissFreshStart: (String) -> Unit = {}
+    onDismissFreshStart: (String) -> Unit = {},
+    morningReadiness: MorningReadinessSnapshot? = null,
+    dailyQuests: List<DailyQuestItem> = emptyList(),
+    chestClaimedToday: Boolean = false,
+    lastChestReward: MysteryChestReward? = null,
+    onStartSuggestedFocus: (Int) -> Unit = {},
+    onClaimMysteryChest: () -> Unit = {},
+    todayKey: String = ""
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -344,6 +354,28 @@ fun DailyNotificationBriefingSheet(
                         onTriggerFreshStart(freshStartPrompt.action)
                     },
                     onDismiss = { onDismissFreshStart(freshStartPrompt.id) }
+                )
+            }
+
+            if (morningReadiness != null) {
+                MorningReadinessCard(
+                    snapshot = morningReadiness,
+                    isEnglish = isEnglish,
+                    onStartSuggestedFocus = { mins ->
+                        onDismiss()
+                        onStartSuggestedFocus(mins)
+                    }
+                )
+            }
+
+            if (dailyQuests.isNotEmpty()) {
+                DailyQuestChestCard(
+                    quests = dailyQuests,
+                    chestClaimedToday = chestClaimedToday,
+                    lastReward = lastChestReward,
+                    isEnglish = isEnglish,
+                    onClaimChest = onClaimMysteryChest,
+                    todayKey = todayKey
                 )
             }
 

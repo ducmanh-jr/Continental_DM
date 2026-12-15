@@ -1719,7 +1719,8 @@ internal fun MinimalWhiteHabitCard(
     onCardClick: () -> Unit,
     onCardLongClick: () -> Unit,
     onMoreClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    bonusShields: Int = 0
 ) {
     val haptic = LocalHapticFeedback.current
     val reportCelebrationOrigin = LocalCelebrationOrigin.current
@@ -1728,8 +1729,8 @@ internal fun MinimalWhiteHabitCard(
     val scheduledDays = remember(habit.frequencyDays) { habit.scheduledDaysSet() }
     val isScheduledToday = today.dayOfWeek.value in scheduledDays
     val isDoneToday = todayKey in doneDates
-    val streakStatus = remember(doneDates, habit.frequencyDays) {
-        EngagementEngine.computeHabitStreakWithFreeze(habit, doneDates)
+    val streakStatus = remember(doneDates, habit.frequencyDays, today, bonusShields) {
+        EngagementEngine.computeHabitStreakWithFreeze(habit, doneDates, today, bonusShields)
     }
     val streak = streakStatus.effectiveStreak
     val freqLabel = remember(habit.frequencyDays, isEnglish) {

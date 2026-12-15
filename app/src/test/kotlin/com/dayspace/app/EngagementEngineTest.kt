@@ -276,4 +276,20 @@ class EngagementEngineTest {
 
         assertEquals(null to "Ghi chú bình thường", EngagementEngine.parseHabitAnchor("Ghi chú bình thường"))
     }
+
+    @Test
+    fun computeHabitStreakWithFreeze_honorsBonusShieldsFromMysteryChest() {
+        val habit = HabitEntity(id = 1L, title = "Stretch", frequencyDays = "1,2,3,4,5,6,7")
+        // Only 3 days done in last 30 (<7 so 0 earned shields), missed Dec 14
+        val doneDates = setOf("2026-12-12", "2026-12-13", "2026-12-15")
+        val withoutBonus = EngagementEngine.computeHabitStreakWithFreeze(habit, doneDates, today, bonusShields = 0)
+        assertEquals(1, withoutBonus.effectiveStreak)
+        assertFalse(withoutBonus.freezeProtected)
+
+        val withChestShield = EngagementEngine.computeHabitStreakWithFreeze(habit, doneDates, today, bonusShields = 1)
+        assertEquals(3, withChestShield.effectiveStreak)
+        assertTrue(withChestShield.freezeProtected)
+        assertEquals(1, withChestShield.shieldsEarned)
+        assertEquals(0, withChestShield.shieldsRemaining)
+    }
 }

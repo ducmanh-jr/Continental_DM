@@ -17,6 +17,7 @@ import com.dayspace.app.data.database.HabitEntity
 import com.dayspace.app.data.database.HabitRecordEntity
 import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
+import com.dayspace.app.data.storage.ApexBehavioralStorage
 import com.dayspace.app.data.storage.GoProfileStorage
 import com.dayspace.app.data.storage.ImageCropSpec
 import com.dayspace.app.data.storage.LocalImageStorage
@@ -597,6 +598,7 @@ class DaySpaceRepository(private val context: Context) {
         runCatching { File(context.filesDir, "notebook_images").deleteRecursively() }
         NotebookStorage.clear(context)
         GoProfileStorage.clear(context)
+        ApexBehavioralStorage.clear(context)
         context.getSharedPreferences("dayspace_ui_prefs", Context.MODE_PRIVATE)
             .edit()
             .remove("custom_home_spaces_json")
@@ -806,6 +808,7 @@ class DaySpaceRepository(private val context: Context) {
             root.put("customSpaces", customSpacesJson)
         }
         root.put("goProfile", GoProfileStorage.toJsonObject(GoProfileStorage.load(context)))
+        root.put("apexBehavioral", ApexBehavioralStorage.toJsonObject(ApexBehavioralStorage.load(context)))
 
         return@withContext root.toString(2)
     }
@@ -1184,6 +1187,9 @@ class DaySpaceRepository(private val context: Context) {
 
         root.optJSONObject("goProfile")?.let { gpJson ->
             GoProfileStorage.save(context, GoProfileStorage.fromJsonObject(gpJson))
+        }
+        root.optJSONObject("apexBehavioral")?.let { apexJson ->
+            ApexBehavioralStorage.save(context, ApexBehavioralStorage.fromJsonObject(apexJson))
         }
 
         return@withContext importedCount

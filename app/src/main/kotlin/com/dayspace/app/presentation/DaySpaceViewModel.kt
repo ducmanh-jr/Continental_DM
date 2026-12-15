@@ -7,6 +7,8 @@ import android.os.SystemClock
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.dayspace.app.data.audio.FlowSoundMode
+import com.dayspace.app.data.audio.FlowSoundscapeEngine
 import com.dayspace.app.data.database.AppSettingsEntity
 import com.dayspace.app.data.database.CalendarEventEntity
 import com.dayspace.app.data.database.CollectionEntity
@@ -21,15 +23,19 @@ import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.data.notification.DailyNotificationManager
 import com.dayspace.app.data.repository.DaySpaceRepository
+import com.dayspace.app.data.storage.ApexBehavioralStorage
+import com.dayspace.app.data.storage.ApexUserState
 import com.dayspace.app.data.storage.GoProfileStorage
 import com.dayspace.app.data.storage.ImageCropSpec
 import com.dayspace.app.data.storage.NotebookBookData
 import com.dayspace.app.data.storage.NotebookStorage
 import com.dayspace.app.data.storage.PinSecurityHelper
+import com.dayspace.app.data.storage.WidgetSnapshotData
 import com.dayspace.app.data.update.AppUpdateInfo
 import com.dayspace.app.data.update.AppUpdateManager
 import com.dayspace.app.data.update.UpdateCheckResult
 import com.dayspace.app.data.update.UpdateDownloadState
+import com.dayspace.app.domain.model.ApexBehavioralEngine
 import com.dayspace.app.domain.model.AppLanguage
 import com.dayspace.app.domain.model.AppThemeMode
 import com.dayspace.app.domain.model.CustomGestureLetter
@@ -43,12 +49,19 @@ import com.dayspace.app.domain.model.GoContextSnapshot
 import com.dayspace.app.domain.model.GoUserProfile
 import com.dayspace.app.domain.model.GoalStepItem
 import com.dayspace.app.domain.model.MainTab
+import com.dayspace.app.domain.model.MysteryChestReward
+import com.dayspace.app.domain.model.MysteryRewardType
+import com.dayspace.app.domain.model.SanctuaryBloom
+import com.dayspace.app.domain.model.SanctuarySpecies
+import com.dayspace.app.domain.model.TimeCapsuleEntry
 import com.dayspace.app.domain.model.toStepsJson
 import com.dayspace.app.domain.model.NotebookEntry
 import com.dayspace.app.domain.model.NotebookImageAttachment
 import com.dayspace.app.domain.model.NotebookKind
 import com.dayspace.app.domain.model.TaskStatus
 import com.dayspace.app.domain.model.UtilityFolderType
+import com.dayspace.app.widget.refreshAllContinentalWidgets
+import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -177,6 +190,13 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private val _customSpaces = MutableStateFlow(
         CustomHomeSpaceCodec.decode(uiPrefs.getString("custom_home_spaces_json", null))
     )
+    private val _apexState = MutableStateFlow(ApexUserState())
+    val apexState: StateFlow<ApexUserState> = _apexState.asStateFlow()
+    private val _flowSoundMode = MutableStateFlow(FlowSoundMode.OFF)
+    val flowSoundMode: StateFlow<FlowSoundMode> = _flowSoundMode.asStateFlow()
+    private val _pendingWidgetAction = MutableStateFlow<String?>(null)
+    val pendingWidgetAction: StateFlow<String?> = _pendingWidgetAction.asStateFlow()
+    private val soundscapeEngine = FlowSoundscapeEngine()
     private var focusTickerJob: Job? = null
     private var focusSegmentStartElapsedMs: Long = 0L
     private var focusAccumulatedBeforeSegmentSec: Int = 0
@@ -187,8 +207,10 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             runCatching {
                 val loadedProfile = withContext(Dispatchers.IO) { GoProfileStorage.load(getApplication()) }
                 val loadedNotebook = withContext(Dispatchers.IO) { NotebookStorage.load(getApplication()) }
+                val loadedApex = withContext(Dispatchers.IO) { ApexBehavioralStorage.load(getApplication()) }
                 _goProfile.value = loadedProfile
                 _notebookData.value = loadedNotebook
+                _apexState.value = loadedApex
 
                 val currentSettings = repo.getSettingsOnce()
                 val hasPin = isValidSavedPin(currentSettings.pinCode)
@@ -654,6 +676,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         val current = _focusSession.value ?: return
         if (current.isRunning) {
             focusTickerJob?.cancel()
+            soundscapeEngine.stop()
             val segSec = ((SystemClock.elapsedRealtime() - focusSegmentStartElapsedMs) / 1000L).toInt().coerceAtLeast(0)
             val totalElapsed = focusAccumulatedBeforeSegmentSec + segSec
             focusAccumulatedBeforeSegmentSec = totalElapsed
@@ -662,12 +685,17 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             focusAccumulatedBeforeSegmentSec = current.elapsedSeconds
             focusSegmentStartElapsedMs = SystemClock.elapsedRealtime()
             _focusSession.value = current.copy(isRunning = true)
+            if (_flowSoundMode.value != FlowSoundMode.OFF) {
+                soundscapeEngine.setMode(_flowSoundMode.value)
+            }
             launchFocusTicker()
         }
     }
 
     fun stopFocusSession(saveProgress: Boolean = true) {
         focusTickerJob?.cancel()
+        soundscapeEngine.stop()
+        _flowSoundMode.value = FlowSoundMode.OFF
         val current = _focusSession.value ?: return
         val totalElapsed = if (current.isRunning) {
             val segSec = ((SystemClock.elapsedRealtime() - focusSegmentStartElapsedMs) / 1000L).toInt().coerceAtLeast(0)
@@ -677,7 +705,11 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         }
         _focusSession.value = null
         val loggedMinutes = totalElapsed / 60
-        if (saveProgress && loggedMinutes > 0 && current.taskId != null) {
+        if (saveProgress && loggedMinutes > 0) {
+            val isCompletedBloom = current.isStopwatch || totalElapsed >= (current.targetSeconds / 2)
+            recordSanctuaryBloom(title = current.taskTitle, minutes = loggedMinutes, completed = isCompletedBloom)
+        }
+        if (saveProgress && loggedMinutes > 0 && current.taskId != null && current.taskId > 0L) {
             viewModelScope.launch {
                 repo.addTaskFocusMinutes(current.taskId, loggedMinutes)
                 postFeedback(
@@ -704,8 +736,11 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
                 val totalElapsed = focusAccumulatedBeforeSegmentSec + segSec
                 if (!current.isStopwatch && totalElapsed >= current.targetSeconds) {
                     val completedMinutes = (current.targetSeconds / 60).coerceAtLeast(1)
+                    soundscapeEngine.stop()
+                    _flowSoundMode.value = FlowSoundMode.OFF
                     _focusSession.value = null
-                    if (current.taskId != null) {
+                    recordSanctuaryBloom(title = current.taskTitle, minutes = completedMinutes, completed = true)
+                    if (current.taskId != null && current.taskId > 0L) {
                         repo.addTaskFocusMinutes(current.taskId, completedMinutes)
                     }
                     DailyNotificationManager.showFocusCompleteNotification(
@@ -724,6 +759,153 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
                 }
             }
         }
+    }
+
+    fun cycleFlowSoundMode() {
+        val entries = FlowSoundMode.entries
+        val next = entries[(entries.indexOf(_flowSoundMode.value) + 1) % entries.size]
+        _flowSoundMode.value = next
+        soundscapeEngine.setMode(next)
+    }
+
+    fun onWidgetActionReceived(action: String) {
+        _pendingWidgetAction.value = action
+    }
+
+    fun consumeWidgetAction() {
+        _pendingWidgetAction.value = null
+    }
+
+    fun claimDailyMysteryChest(dateKey: String): MysteryChestReward? {
+        val current = _apexState.value
+        if (dateKey in current.claimedChestDates) return current.lastChestReward
+        val reward = ApexBehavioralEngine.rollMysteryChestReward(dateKey, System.currentTimeMillis())
+        val extraBlooms = if (reward.type == MysteryRewardType.SANCTUARY_SEED) {
+            current.sanctuaryBlooms + SanctuaryBloom(
+                id = UUID.randomUUID().toString(),
+                dateKey = dateKey,
+                title = reward.titleVi,
+                minutes = 0,
+                species = SanctuarySpecies.AURORA_CRYSTAL,
+                completed = true,
+                createdAtMillis = System.currentTimeMillis()
+            )
+        } else {
+            current.sanctuaryBlooms
+        }
+        val updated = current.copy(
+            bonusXp = current.bonusXp + reward.xpBonus,
+            bonusShields = current.bonusShields + if (reward.type == MysteryRewardType.BONUS_SHIELD) 1 else 0,
+            claimedChestDates = current.claimedChestDates + dateKey,
+            lastChestReward = reward,
+            sanctuaryBlooms = extraBlooms
+        )
+        _apexState.value = updated
+        persistApexState(updated)
+        triggerCelebration()
+        postFeedback(reward.titleVi, reward.titleEn)
+        return reward
+    }
+
+    fun createTimeCapsule(title: String, message: String, lockDays: Int) {
+        val now = System.currentTimeMillis()
+        val safeDays = lockDays.coerceIn(1, 3650)
+        val entry = TimeCapsuleEntry(
+            id = UUID.randomUUID().toString(),
+            title = title,
+            message = message,
+            createdAtMillis = now,
+            unlockAtMillis = now + safeDays * 86_400_000L
+        )
+        val current = _apexState.value
+        val updated = current.copy(timeCapsules = current.timeCapsules + entry)
+        _apexState.value = updated
+        persistApexState(updated)
+        triggerCelebration()
+        postFeedback(
+            "Đã đóng dấu sáp niêm phong thư ($safeDays ngày)",
+            "Time capsule wax-sealed for $safeDays days"
+        )
+    }
+
+    fun openTimeCapsule(id: String) {
+        val current = _apexState.value
+        val now = System.currentTimeMillis()
+        val updated = current.copy(
+            timeCapsules = current.timeCapsules.map { cap ->
+                if (cap.id == id && cap.openedAtMillis == null && ApexBehavioralEngine.isTimeCapsuleUnlocked(cap, now)) {
+                    cap.copy(openedAtMillis = now)
+                } else cap
+            }
+        )
+        _apexState.value = updated
+        persistApexState(updated)
+        triggerCelebration()
+    }
+
+    fun replyTimeCapsule(id: String, reply: String) {
+        val current = _apexState.value
+        val updated = current.copy(
+            timeCapsules = current.timeCapsules.map { cap ->
+                if (cap.id == id) cap.copy(reflectionReply = reply) else cap
+            }
+        )
+        _apexState.value = updated
+        persistApexState(updated)
+        postFeedback("Đã lưu hồi âm vượt thời gian", "Saved reply to past self")
+    }
+
+    private fun recordSanctuaryBloom(title: String, minutes: Int, completed: Boolean) {
+        val current = _apexState.value
+        val bloom = SanctuaryBloom(
+            id = UUID.randomUUID().toString(),
+            dateKey = LocalDate.now().toString(),
+            title = title,
+            minutes = minutes,
+            species = ApexBehavioralEngine.pickSpeciesForDuration(minutes, current.sanctuaryBlooms.size),
+            completed = completed,
+            createdAtMillis = System.currentTimeMillis()
+        )
+        val updated = current.copy(sanctuaryBlooms = (current.sanctuaryBlooms + bloom).takeLast(180))
+        _apexState.value = updated
+        persistApexState(updated)
+    }
+
+    private fun persistApexState(state: ApexUserState) {
+        viewModelScope.launch(Dispatchers.IO) {
+            ApexBehavioralStorage.save(getApplication(), state)
+        }
+    }
+
+    fun syncHomeWidgets(
+        progressPercent: Int,
+        topStreak: Int,
+        moodLabelVi: String,
+        moodLabelEn: String,
+        topTasks: List<String>,
+        nextCapsuleDays: Int?,
+        isEnglish: Boolean
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            ApexBehavioralStorage.saveWidgetSnapshot(
+                context = getApplication(),
+                snapshot = WidgetSnapshotData(
+                    progressPercent = progressPercent,
+                    topStreak = topStreak,
+                    moodLabelVi = moodLabelVi,
+                    moodLabelEn = moodLabelEn,
+                    topTasks = topTasks,
+                    nextCapsuleDays = nextCapsuleDays,
+                    isEnglish = isEnglish
+                )
+            )
+            refreshAllContinentalWidgets(getApplication())
+        }
+    }
+
+    override fun onCleared() {
+        soundscapeEngine.release()
+        super.onCleared()
     }
 
     fun clearFeedback() {
@@ -1460,8 +1642,10 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private suspend fun reloadAuxStorageAfterRestore() {
         val loadedNotebook = withContext(Dispatchers.IO) { NotebookStorage.load(getApplication()) }
         val loadedProfile = withContext(Dispatchers.IO) { GoProfileStorage.load(getApplication()) }
+        val loadedApex = withContext(Dispatchers.IO) { ApexBehavioralStorage.load(getApplication()) }
         _notebookData.value = loadedNotebook
         _goProfile.value = loadedProfile
+        _apexState.value = loadedApex
         _customSpaces.value = CustomHomeSpaceCodec.decode(uiPrefs.getString("custom_home_spaces_json", null))
         _storageBytes.value = repo.getImageStorageBytes()
     }
@@ -1500,6 +1684,8 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun clearAllPersonalData() {
         viewModelScope.launch {
             repo.clearAllPersonalData()
+            ApexBehavioralStorage.clear(getApplication())
+            _apexState.value = ApexUserState()
             _isPinUnlocked.value = true
             _notebookData.value = NotebookBookData()
             _goProfile.value = GoUserProfile()

@@ -252,18 +252,19 @@ object EngagementEngine {
     fun computeHabitStreakWithFreeze(
         habit: HabitEntity,
         doneDates: Set<String>,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        bonusShields: Int = 0
     ): HabitStreakStatus {
         val rawStreak = computeHabitStreak(habit, doneDates, today)
         val scheduled = habit.scheduledDaysSet()
 
-        // Earn 1 shield for every 7 completed days in the last 30 days (max 2)
+        // Earn 1 shield for every 7 completed days in the last 30 days (max 2) + earned chest shields
         val windowStart = today.minusDays(29)
         val doneLast30 = doneDates.count { dateStr ->
             val d = runCatching { LocalDate.parse(dateStr) }.getOrNull() ?: return@count false
             !d.isBefore(windowStart) && !d.isAfter(today)
         }
-        val shieldsEarned = (doneLast30 / 7).coerceIn(0, 2)
+        val shieldsEarned = ((doneLast30 / 7) + bonusShields.coerceAtLeast(0)).coerceIn(0, 4)
 
         var cursor = today
         if (cursor.toString() !in doneDates) {

@@ -125,10 +125,16 @@ import com.dayspace.app.data.storage.PinSecurityHelper
 import com.dayspace.app.R
 import com.dayspace.app.domain.model.AppLanguage
 import com.dayspace.app.domain.model.AppThemeMode
+import com.dayspace.app.domain.model.CharacterProfileSnapshot
+import com.dayspace.app.domain.model.SanctuaryBloom
+import com.dayspace.app.domain.model.TimeCapsuleEntry
 import com.dayspace.app.presentation.DaySpaceUiState
 import com.dayspace.app.ui.components.DaySpaceLottieAnimation
 import com.dayspace.app.ui.components.DaySpaceMotionSpecs
+import com.dayspace.app.ui.components.FocusSanctuaryPreviewCard
 import com.dayspace.app.ui.components.LocalReduceMotion
+import com.dayspace.app.ui.components.RpgCharacterSheetCard
+import com.dayspace.app.ui.components.TimeCapsuleSummaryCard
 import com.dayspace.app.ui.components.bouncyPress
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import kotlinx.coroutines.Dispatchers
@@ -156,7 +162,13 @@ fun MeScreen(
     onUpdateJournalPinCode: (String) -> Unit = { pin -> onUpdateSettings { it.copy(journalPinCode = pin) } },
     onExportMarkdownVault: (Uri) -> Unit = {},
     onToggleReduceMotion: (Boolean) -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    characterProfile: CharacterProfileSnapshot? = null,
+    timeCapsules: List<TimeCapsuleEntry> = emptyList(),
+    sanctuaryBlooms: List<SanctuaryBloom> = emptyList(),
+    onOpenTimeCapsules: () -> Unit = {},
+    onOpenFocusSanctuary: () -> Unit = {},
+    onOpenAchievements: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -271,6 +283,40 @@ fun MeScreen(
                 }
             }
             HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+        }
+
+        if (characterProfile != null) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    RpgCharacterSheetCard(
+                        profile = characterProfile,
+                        isEnglish = isEn,
+                        onOpenAchievements = onOpenAchievements
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        TimeCapsuleSummaryCard(
+                            capsules = timeCapsules,
+                            isEnglish = isEn,
+                            onClick = onOpenTimeCapsules,
+                            modifier = Modifier.weight(1f)
+                        )
+                        FocusSanctuaryPreviewCard(
+                            blooms = sanctuaryBlooms,
+                            isEnglish = isEn,
+                            onClick = onOpenFocusSanctuary,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
         }
 
         // OneDrive-style menu items

@@ -1,7 +1,7 @@
 {
-  "versionCode": 129,
-  "versionName": "1.1.28",
+  "versionCode": 130,
+  "versionName": "1.2.0",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Continental_DM/main/releases/Vanguard_Aim-debug.apk",
-  "sha256": "7dfa25bcb16e1f46b24e912e803efb5f41bb0469e9fa6cdad244a352944f4a9c",
-  "changelog": "• Trải nghiệm hành vi mới: Tiến độ Tự chủ (100% + Overdrive), Vòng Zeigarnik trên Top Bar, Nghi thức Khép ngày 60s, Tổng kết tuần Wrapped & Khiên bảo vệ Streak\n• Bổ sung Cổng vào Flow (10p/25p/50p + hít thở 6s), Ôn lại bài học cũ, Neo thói quen If–Then, Khởi đầu mới & nút chuyển hóa nhanh từ Thời lượng màn hình\n• Đồng bộ Go AI qua 4 theme kèm gợi ý theo ngữ cảnh, tách gợi ý Tạo nhanh theo giờ & nâng cấp bảo mật PIN PBKDF2 + kiểm tra SHA-256 khi cập nhật"
+  "sha256": "d392ba3c4fe59a1135fdc64d8f30388f885b394520720e8200d39254433b6f3c",
+  "changelog": "• Hồ sơ RPG & Radar 5 chỉ số thực chiến (Kỷ luật, Tập trung, Tri thức, Tài chính, Bình an), Level 1–99 và 12 Huy hiệu ẩn\n• Bộ 3 Nhiệm vụ ngày + Rương Bí Ẩn biến thiên (tặng Khiên bảo vệ chuỗi thật, XP, Hạt giống Cực Quang hoặc Mật thư Go) & Chỉ số Phong độ sáng\n• Hộp Thời Gian niêm phong dấu sáp (7/30/90/365 ngày), Vườn Tập Trung theo tháng, âm thanh nền Flow offline (Nhiễu nâu/Mưa đêm/Sóng tĩnh) & 2 Widget màn hình chính\n• Tích hợp đồng bộ toàn bộ dữ liệu mới vào sao lưu .ZIP/.JSON và kiểm tra sạch 66/66 unit tests"
 }

@@ -1,3 +1,16 @@
 <resources>
     <string name="app_name">Continental DM</string>
+    <string name="widget_pulse_label">Continental DM · Nhịp Sống</string>
+    <string name="widget_pulse_desc">Vòng tiến độ hôm nay, chuỗi thói quen &amp; vào nhanh Flow / Khép ngày</string>
+    <string name="widget_tasks_label">Continental DM · Tác Chiến</string>
+    <string name="widget_tasks_desc">Top 3 công việc ưu tiên hôm nay &amp; nút bật nhanh Flow 10 phút</string>
+    <string name="widget_streak_default">🔥 0</string>
+    <string name="widget_percent_default">15%</string>
+    <string name="widget_mood_default">Go · Sẵn sàng</string>
+    <string name="widget_btn_flow">Flow 10p</string>
+    <string name="widget_btn_close">Khép ngày</string>
+    <string name="widget_tasks_header_default">Nhiệm vụ ưu tiên hôm nay</string>
+    <string name="widget_btn_flow_play">▶ Flow 10p</string>
+    <string name="widget_task_empty_default">• Mở app để thêm nhiệm vụ đầu tiên</string>
+    <string name="widget_tasks_footer_default">Tiến độ hôm nay: 15%</string>
 </resources>

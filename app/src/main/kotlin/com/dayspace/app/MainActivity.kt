@@ -58,6 +58,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.MusicOff
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
@@ -118,6 +120,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.dayspace.app.data.audio.FlowSoundMode
 import com.dayspace.app.data.database.FeedPostEntity
 import com.dayspace.app.data.database.GoalEntity
 import com.dayspace.app.data.database.NoteEntity
@@ -125,10 +128,14 @@ import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.data.notification.DailyReminderWorker
 import com.dayspace.app.data.storage.PinSecurityHelper
 import com.dayspace.app.data.update.UpdateDownloadState
+import com.dayspace.app.data.usage.PhoneUsageRepository
+import com.dayspace.app.domain.model.ApexBehavioralEngine
 import com.dayspace.app.domain.model.AppThemeMode
+import com.dayspace.app.domain.model.CompanionMood
 import com.dayspace.app.domain.model.EngagementEngine
 import com.dayspace.app.domain.model.FreshStartAction
 import com.dayspace.app.domain.model.GoalScope
+import com.dayspace.app.domain.model.TaskStatus
 import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.domain.model.NotebookKind
 import com.dayspace.app.domain.model.UtilityFolderType
@@ -160,15 +167,19 @@ import com.dayspace.app.ui.components.LocalCelebrationOrigin
 import com.dayspace.app.ui.components.DailyNotificationBriefingSheet
 import com.dayspace.app.ui.components.EveningClosureRitualSheet
 import com.dayspace.app.ui.components.FlowEntryDialog
+import com.dayspace.app.ui.components.FocusSanctuaryDialog
 import com.dayspace.app.ui.components.FreshStartBanner
 import com.dayspace.app.ui.components.GoAiChatSheet
 import com.dayspace.app.ui.components.LocalReduceMotion
 import com.dayspace.app.ui.components.OneDriveBottomNav
 import com.dayspace.app.ui.components.OneDriveFloatingSearchAndFab
 import com.dayspace.app.ui.components.OneDriveTopBar
+import com.dayspace.app.ui.components.SecretAchievementsDialog
+import com.dayspace.app.ui.components.TimeCapsuleHubDialog
 import com.dayspace.app.ui.components.WeeklyWrappedStoryDialog
 import com.dayspace.app.ui.components.rememberHomeHeaderScrollState
 import com.dayspace.app.ui.theme.DaySpaceTheme
+import com.dayspace.app.widget.WidgetDeepLinkActions
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
@@ -250,6 +261,10 @@ class MainActivity : ComponentActivity() {
         val journalDate = intent?.getStringExtra(DailyReminderWorker.EXTRA_OPEN_JOURNAL_DATE)
         if (!journalDate.isNullOrBlank()) {
             viewModel.openJournalForDate(journalDate)
+        }
+        val widgetAction = intent?.getStringExtra(WidgetDeepLinkActions.EXTRA_WIDGET_ACTION)
+        if (!widgetAction.isNullOrBlank()) {
+            viewModel.onWidgetActionReceived(widgetAction)
         }
         if (intent?.action == Intent.ACTION_SEND) {
             val sharedSubject = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty().trim()
@@ -476,7 +491,13 @@ private fun DaySpaceUnlockedContent(
     var showGoAiSheet by remember { mutableStateOf(false) }
     val goChatMessages by viewModel.goChatMessages.collectAsStateWithLifecycle()
     val goProfile by viewModel.goProfile.collectAsStateWithLifecycle()
+    val apexState by viewModel.apexState.collectAsStateWithLifecycle()
+    val flowSoundMode by viewModel.flowSoundMode.collectAsStateWithLifecycle()
+    val pendingWidgetAction by viewModel.pendingWidgetAction.collectAsStateWithLifecycle()
     var showQuickCreateGoalDialog by remember { mutableStateOf(false) }
+    var showTimeCapsuleDialog by remember { mutableStateOf(false) }
+    var showSanctuaryDialog by remember { mutableStateOf(false) }
+    var showAchievementsDialog by remember { mutableStateOf(false) }
 
     val uiPrefs = remember(context) {
         context.getSharedPreferences("dayspace_ui_prefs", android.content.Context.MODE_PRIVATE)
@@ -529,13 +550,35 @@ private fun DaySpaceUnlockedContent(
             isEnglish = state.isEnglish
         )
     }
+    val todayFocusMinutes = remember(
+        todayKey,
+        apexState.sanctuaryBlooms,
+        state.focusSession?.elapsedSeconds
+    ) {
+        apexState.sanctuaryBlooms
+            .filter { it.dateKey == todayKey }
+            .sumOf { it.minutes } + ((state.focusSession?.elapsedSeconds ?: 0) / 60)
+    }
+    var yesterdayScreenMinutes by remember(todayKey) { mutableStateOf<Int?>(null) }
+    LaunchedEffect(todayKey, state.isEnglish) {
+        if (PhoneUsageRepository.hasUsageStatsPermission(context)) {
+            yesterdayScreenMinutes = runCatching {
+                val summary = PhoneUsageRepository.loadDailyUsage(
+                    context = context,
+                    dayOffset = 1,
+                    isEnglish = state.isEnglish
+                )
+                (summary.totalMillis / 60_000L).toInt().takeIf { it > 0 }
+            }.getOrNull()
+        }
+    }
     val dailyMomentum = remember(
         todayKey,
         state.tasks,
         state.habits,
         state.habitRecords,
         state.journals,
-        state.focusSession?.elapsedSeconds,
+        todayFocusMinutes,
         goProfile.userTitle
     ) {
         EngagementEngine.computeDailyMomentum(
@@ -543,7 +586,7 @@ private fun DaySpaceUnlockedContent(
             habits = state.habits,
             habitRecords = state.habitRecords,
             journals = state.journals,
-            focusMinutesToday = (state.focusSession?.elapsedSeconds ?: 0) / 60,
+            focusMinutesToday = todayFocusMinutes,
             today = todayDate,
             currentHour = LocalTime.now().hour,
             userTitle = goProfile.userTitle
@@ -594,6 +637,111 @@ private fun DaySpaceUnlockedContent(
             isEnglish = state.isEnglish
         )
     }
+    val characterProfile = remember(
+        todayKey,
+        state.tasks,
+        state.goals,
+        state.habits,
+        state.habitRecords,
+        state.journals,
+        state.notes,
+        state.expenses,
+        state.collectionImages,
+        apexState,
+        todayFocusMinutes
+    ) {
+        ApexBehavioralEngine.computeCharacterProfile(
+            tasks = state.tasks,
+            goals = state.goals,
+            habits = state.habits,
+            habitRecords = state.habitRecords,
+            journals = state.journals,
+            notes = state.notes,
+            expenses = state.expenses,
+            images = state.collectionImages,
+            sanctuaryBlooms = apexState.sanctuaryBlooms,
+            timeCapsules = apexState.timeCapsules,
+            bonusXp = apexState.bonusXp,
+            today = todayDate,
+            focusMinutesToday = todayFocusMinutes,
+            bonusShields = apexState.bonusShields
+        )
+    }
+    val dailyQuests = remember(
+        todayKey,
+        state.tasks,
+        state.habits,
+        state.habitRecords,
+        state.journals,
+        todayFocusMinutes
+    ) {
+        ApexBehavioralEngine.buildDailyQuestTrio(
+            tasks = state.tasks,
+            habits = state.habits,
+            habitRecords = state.habitRecords,
+            journals = state.journals,
+            focusMinutesToday = todayFocusMinutes,
+            today = todayDate
+        )
+    }
+    val morningReadiness = remember(
+        todayKey,
+        state.tasks,
+        state.habits,
+        state.habitRecords,
+        state.journals,
+        yesterdayScreenMinutes
+    ) {
+        ApexBehavioralEngine.computeMorningReadiness(
+            tasks = state.tasks,
+            habits = state.habits,
+            habitRecords = state.habitRecords,
+            journals = state.journals,
+            yesterdayScreenMinutes = yesterdayScreenMinutes,
+            today = todayDate
+        )
+    }
+
+    LaunchedEffect(
+        dailyMomentum.progressPercent,
+        dailyMomentum.mood,
+        state.tasks,
+        state.habits,
+        state.habitRecords,
+        apexState.timeCapsules,
+        apexState.bonusShields,
+        state.isEnglish
+    ) {
+        val topStreak = state.habits.maxOfOrNull { habit ->
+            val dates = state.habitRecords.filter { it.habitId == habit.id && it.completed }.map { it.dateKey }.toSet()
+            EngagementEngine.computeHabitStreakWithFreeze(habit, dates, todayDate, apexState.bonusShields).effectiveStreak
+        } ?: 0
+        val topTasks = state.tasks
+            .filter { it.status != TaskStatus.DONE.name && it.status != TaskStatus.FAILED.name }
+            .sortedByDescending { it.isImportant }
+            .take(3)
+            .map { it.title }
+        val nowMs = System.currentTimeMillis()
+        val nextCapsuleDays = apexState.timeCapsules
+            .filter { !ApexBehavioralEngine.isTimeCapsuleUnlocked(it, nowMs) }
+            .minOfOrNull { ApexBehavioralEngine.daysUntilUnlock(it, nowMs).toInt() }
+        val (moodVi, moodEn) = when (dailyMomentum.mood) {
+            CompanionMood.PROUD -> "Go · Tự hào" to "Go · Proud"
+            CompanionMood.FOCUSED -> "Go · Tập trung" to "Go · Focused"
+            CompanionMood.ENERGIZED -> "Go · Sung sức" to "Go · Energized"
+            CompanionMood.NIGHT_CARE -> "Go · Nhắc nghỉ" to "Go · Evening Care"
+            CompanionMood.GENTLE_NUDGE -> "Go · Sẵn sàng" to "Go · Ready"
+        }
+        viewModel.syncHomeWidgets(
+            progressPercent = dailyMomentum.progressPercent,
+            topStreak = topStreak,
+            moodLabelVi = moodVi,
+            moodLabelEn = moodEn,
+            topTasks = topTasks,
+            nextCapsuleDays = nextCapsuleDays,
+            isEnglish = state.isEnglish
+        )
+    }
 
     val mainTabs = MainTab.entries
     val mainPagerState = rememberPagerState(
@@ -601,6 +749,18 @@ private fun DaySpaceUnlockedContent(
         pageCount = { mainTabs.size }
     )
     val coroutineScope = rememberCoroutineScope()
+
+    LaunchedEffect(allowDialogs, pendingWidgetAction) {
+        val action = pendingWidgetAction
+        if (allowDialogs && !action.isNullOrBlank()) {
+            when (action) {
+                WidgetDeepLinkActions.ACTION_OPEN_FLOW -> openFlowEntry(null, "", 10)
+                WidgetDeepLinkActions.ACTION_OPEN_EVENING_CLOSURE -> showEveningClosureSheet = true
+                WidgetDeepLinkActions.ACTION_OPEN_PLANS -> viewModel.selectTab(MainTab.PLANS)
+            }
+            viewModel.consumeWidgetAction()
+        }
+    }
 
     fun navigateToTab(tab: MainTab) {
         if (portalController.isWorldGliding) return
@@ -921,7 +1081,8 @@ private fun DaySpaceUnlockedContent(
                                     onPlansSectionChanged = {
                                         plansSubSection = it
                                         if (it != 1) showGoalScopeQuickStrip = false
-                                    }
+                                    },
+                                    bonusShields = apexState.bonusShields
                                 )
                             }
 
@@ -966,7 +1127,13 @@ private fun DaySpaceUnlockedContent(
                                     onUpdatePinCode = { viewModel.updatePinCode(it) },
                                     onUpdateJournalPinCode = { viewModel.updateJournalPinCode(it) },
                                     onExportMarkdownVault = { uri -> viewModel.exportMarkdownVaultToZip(uri) },
-                                    onToggleReduceMotion = { enabled -> viewModel.setReduceMotion(enabled) }
+                                    onToggleReduceMotion = { enabled -> viewModel.setReduceMotion(enabled) },
+                                    characterProfile = characterProfile,
+                                    timeCapsules = apexState.timeCapsules,
+                                    sanctuaryBlooms = apexState.sanctuaryBlooms,
+                                    onOpenTimeCapsules = { showTimeCapsuleDialog = true },
+                                    onOpenFocusSanctuary = { showSanctuaryDialog = true },
+                                    onOpenAchievements = { showAchievementsDialog = true }
                                 )
                             }
                         }
@@ -1206,6 +1373,30 @@ private fun DaySpaceUnlockedContent(
                                 )
                             }
                             IconButton(
+                                onClick = { viewModel.cycleFlowSoundMode() },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (flowSoundMode == FlowSoundMode.OFF) Icons.Filled.MusicOff else Icons.Filled.MusicNote,
+                                    contentDescription = if (state.isEnglish) flowSoundMode.labelEn else flowSoundMode.labelVi,
+                                    tint = if (flowSoundMode == FlowSoundMode.OFF) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    },
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                            if (flowSoundMode != FlowSoundMode.OFF) {
+                                Text(
+                                    text = flowSoundMode.shortBadge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1
+                                )
+                            }
+                            IconButton(
                                 onClick = { viewModel.toggleFocusPause() },
                                 modifier = Modifier.size(28.dp)
                             ) {
@@ -1438,7 +1629,14 @@ private fun DaySpaceUnlockedContent(
                 val next = dismissedFreshStartIds + id
                 dismissedFreshStartIds = next
                 uiPrefs.edit { putStringSet("fresh_start_dismissed_ids", next) }
-            }
+            },
+            morningReadiness = morningReadiness,
+            dailyQuests = dailyQuests,
+            chestClaimedToday = todayKey in apexState.claimedChestDates,
+            lastChestReward = apexState.lastChestReward,
+            onStartSuggestedFocus = { mins -> openFlowEntry(null, "", mins) },
+            onClaimMysteryChest = { viewModel.claimDailyMysteryChest(todayKey) },
+            todayKey = todayKey
         )
     }
 
@@ -1592,6 +1790,38 @@ private fun DaySpaceUnlockedContent(
                 )
             },
             onDismiss = { showFlowEntryDialog = false }
+        )
+    }
+
+    if (allowDialogs && showAchievementsDialog) {
+        SecretAchievementsDialog(
+            profile = characterProfile,
+            isEnglish = state.isEnglish,
+            onDismiss = { showAchievementsDialog = false }
+        )
+    }
+
+    if (allowDialogs && showTimeCapsuleDialog) {
+        TimeCapsuleHubDialog(
+            capsules = apexState.timeCapsules,
+            isEnglish = state.isEnglish,
+            onCreateCapsule = { title, message, lockDays ->
+                viewModel.createTimeCapsule(title, message, lockDays)
+            },
+            onOpenCapsule = { id -> viewModel.openTimeCapsule(id) },
+            onReplyCapsule = { id, reply -> viewModel.replyTimeCapsule(id, reply) },
+            onDismiss = { showTimeCapsuleDialog = false }
+        )
+    }
+
+    if (allowDialogs && showSanctuaryDialog) {
+        FocusSanctuaryDialog(
+            blooms = apexState.sanctuaryBlooms,
+            isEnglish = state.isEnglish,
+            onStartFocus = {
+                openFlowEntry(null, "", morningReadiness.suggestedFocusMinutes)
+            },
+            onDismiss = { showSanctuaryDialog = false }
         )
     }
 

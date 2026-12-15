@@ -1,0 +1,177 @@
+package com.dayspace.app
+
+import com.dayspace.app.data.database.CollectionImageEntity
+import com.dayspace.app.data.database.DailyJournalEntity
+import com.dayspace.app.data.database.ExpenseEntity
+import com.dayspace.app.data.database.GoalEntity
+import com.dayspace.app.data.database.HabitEntity
+import com.dayspace.app.data.database.HabitRecordEntity
+import com.dayspace.app.data.database.NoteEntity
+import com.dayspace.app.data.database.TaskEntity
+import com.dayspace.app.domain.model.ApexBehavioralEngine
+import com.dayspace.app.domain.model.MysteryRewardType
+import com.dayspace.app.domain.model.ReadinessZone
+import com.dayspace.app.domain.model.SanctuaryBloom
+import com.dayspace.app.domain.model.SanctuarySpecies
+import com.dayspace.app.domain.model.TaskStatus
+import com.dayspace.app.domain.model.TimeCapsuleEntry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.LocalDate
+import java.time.ZoneId
+
+class ApexBehavioralEngineTest {
+
+    private val zone = ZoneId.of("UTC")
+    private val today = LocalDate.of(2026, 12, 16)
+
+    @Test
+    fun computeCharacterProfile_computes5RadarAxesLevelAndAchievements() {
+        val todayMs = today.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val blooms = (1..5).map { idx ->
+            SanctuaryBloom(
+                id = "b$idx",
+                dateKey = today.toString(),
+                title = "Deep $idx",
+                minutes = 25,
+                species = SanctuarySpecies.PINE_GROVE,
+                completed = true,
+                createdAtMillis = todayMs
+            )
+        }
+        val capsule = TimeCapsuleEntry(
+            id = "c1",
+            title = "Future",
+            message = "Keep going",
+            createdAtMillis = todayMs,
+            unlockAtMillis = todayMs + 30 * 86_400_000L
+        )
+        val profile = ApexBehavioralEngine.computeCharacterProfile(
+            tasks = listOf(TaskEntity(id = 1L, title = "Done", status = TaskStatus.DONE.name, focusMinutes = 90, updatedAt = todayMs)),
+            goals = listOf(GoalEntity(id = 1L, title = "Goal", status = TaskStatus.DONE.name)),
+            habits = listOf(HabitEntity(id = 1L, title = "Habit")),
+            habitRecords = listOf(HabitRecordEntity(habitId = 1L, dateKey = today.toString(), completed = true)),
+            journals = listOf(
+                DailyJournalEntity(id = 1L, dateKey = today.toString(), rating = 5),
+                DailyJournalEntity(id = 2L, dateKey = today.minusDays(1).toString(), rating = 4),
+                DailyJournalEntity(id = 3L, dateKey = today.minusDays(2).toString(), rating = 5)
+            ),
+            notes = listOf(NoteEntity(id = 1L, title = "Idea", content = "Details")),
+            expenses = listOf(ExpenseEntity(id = 1L, title = "Coffee", amount = 35000.0)),
+            images = listOf(CollectionImageEntity(id = 1L, localFilePath = "/tmp/1.jpg")),
+            sanctuaryBlooms = blooms,
+            timeCapsules = listOf(capsule),
+            bonusXp = 120,
+            today = today
+        )
+
+        assertEquals(5, profile.attributes.size)
+        assertTrue(profile.attributes.all { it.score in 8..100 })
+        assertTrue(profile.level >= 2)
+        assertTrue(profile.unlockedCount >= 4)
+        assertTrue(profile.achievements.first { it.id == "deep_hour" }.unlocked)
+        assertTrue(profile.achievements.first { it.id == "journal_trio" }.unlocked)
+        assertTrue(profile.achievements.first { it.id == "sanctuary_keeper" }.unlocked)
+        assertTrue(profile.achievements.first { it.id == "time_traveler" }.unlocked)
+    }
+
+    @Test
+    fun buildDailyQuestTrio_andMysteryChestRoll_workPredictablyAndVariably() {
+        val todayMs = today.atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
+        val quests = ApexBehavioralEngine.buildDailyQuestTrio(
+            tasks = listOf(TaskEntity(id = 1L, title = "Write code", status = TaskStatus.DONE.name, updatedAt = todayMs)),
+            habits = listOf(HabitEntity(id = 1L, title = "Read")),
+            habitRecords = listOf(HabitRecordEntity(habitId = 1L, dateKey = today.toString(), completed = true)),
+            journals = emptyList(),
+            focusMinutesToday = 15,
+            today = today,
+            zoneId = zone
+        )
+        assertEquals(3, quests.size)
+        assertTrue(quests.all { it.completed })
+
+        val rewards = (0L..30L).map { salt ->
+            ApexBehavioralEngine.rollMysteryChestReward("2026-12-16", salt).type
+        }.toSet()
+        assertTrue(rewards.size >= 3)
+        assertTrue(rewards.all { it in MysteryRewardType.entries })
+    }
+
+    @Test
+    fun computeMorningReadiness_classifiesPeakSteadyAndRestoreZones() {
+        val peak = ApexBehavioralEngine.computeMorningReadiness(
+            tasks = emptyList(),
+            habits = listOf(HabitEntity(id = 1L, title = "Walk")),
+            habitRecords = (1L..4L).map { HabitRecordEntity(habitId = 1L, dateKey = today.minusDays(it).toString(), completed = true) },
+            journals = listOf(DailyJournalEntity(id = 1L, dateKey = today.minusDays(1).toString(), rating = 5)),
+            yesterdayScreenMinutes = 120,
+            today = today,
+            zoneId = zone
+        )
+        assertEquals(ReadinessZone.PEAK, peak.zone)
+        assertEquals(50, peak.suggestedFocusMinutes)
+
+        val yesterdayMs = today.minusDays(2).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        val restore = ApexBehavioralEngine.computeMorningReadiness(
+            tasks = (1L..5L).map { TaskEntity(id = it, title = "Overdue $it", dueDate = yesterdayMs) },
+            habits = listOf(HabitEntity(id = 1L, title = "Walk")),
+            habitRecords = emptyList(),
+            journals = listOf(DailyJournalEntity(id = 1L, dateKey = today.minusDays(1).toString(), rating = 1)),
+            yesterdayScreenMinutes = 420,
+            today = today,
+            zoneId = zone
+        )
+        assertEquals(ReadinessZone.RESTORE, restore.zone)
+        assertEquals(10, restore.suggestedFocusMinutes)
+    }
+
+    @Test
+    fun timeCapsuleAndSanctuaryHelpers_computeUnlockAndSpeciesAccurately() {
+        val now = 1_700_000_000_000L
+        val locked = TimeCapsuleEntry(
+            id = "locked",
+            title = "Wait",
+            message = "Hold steady",
+            createdAtMillis = now,
+            unlockAtMillis = now + 5 * 86_400_000L
+        )
+        assertFalse(ApexBehavioralEngine.isTimeCapsuleUnlocked(locked, now))
+        assertEquals(5L, ApexBehavioralEngine.daysUntilUnlock(locked, now))
+        assertTrue(ApexBehavioralEngine.isTimeCapsuleUnlocked(locked, now + 5 * 86_400_000L))
+        assertEquals(0L, ApexBehavioralEngine.daysUntilUnlock(locked, now + 5 * 86_400_000L))
+
+        assertEquals(SanctuarySpecies.LOTUS_LAMP, ApexBehavioralEngine.pickSpeciesForDuration(10, 0))
+        assertEquals(SanctuarySpecies.PINE_GROVE, ApexBehavioralEngine.pickSpeciesForDuration(25, 0))
+        assertEquals(SanctuarySpecies.GOLDEN_OAK, ApexBehavioralEngine.pickSpeciesForDuration(50, 0))
+    }
+
+    @Test
+    fun computeCharacterProfile_unlocksOverdriveAndAppliesBonusShields() {
+        val todayMs = today.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val habit = HabitEntity(id = 1L, title = "Meditate")
+        // 3 days completed, missed yesterday -> bonusShields = 1 protects 3-day streak
+        val records = listOf("2026-12-13", "2026-12-14", "2026-12-16").map {
+            HabitRecordEntity(habitId = 1L, dateKey = it, completed = true)
+        }
+        val profile = ApexBehavioralEngine.computeCharacterProfile(
+            tasks = listOf(TaskEntity(id = 1L, title = "Main task", status = TaskStatus.DONE.name, updatedAt = todayMs)),
+            goals = emptyList(),
+            habits = listOf(habit),
+            habitRecords = records,
+            journals = listOf(DailyJournalEntity(id = 1L, dateKey = today.toString(), rating = 5)),
+            notes = emptyList(),
+            expenses = emptyList(),
+            images = emptyList(),
+            sanctuaryBlooms = emptyList(),
+            timeCapsules = emptyList(),
+            bonusXp = 0,
+            today = today,
+            focusMinutesToday = 25,
+            bonusShields = 1
+        )
+        assertTrue(profile.achievements.first { it.id == "overdrive_day" }.unlocked)
+        assertTrue(profile.attributes.first { it.key == "DISCIPLINE" }.xp >= (3 * 18 + 3 * 30))
+    }
+}
