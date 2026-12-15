@@ -104,11 +104,6 @@ object NotebookPaginator {
                 pages += currentPage
             }
 
-            if (currentPage.isNotEmpty() && currentPage.size + entryLines.size > maxLinesPerPage && entryLines.size <= maxLinesPerPage) {
-                currentPage = mutableListOf()
-                pages += currentPage
-            }
-
             entryLines.forEach { line ->
                 if (currentPage.size >= maxLinesPerPage) {
                     currentPage = mutableListOf()

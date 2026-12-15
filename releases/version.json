@@ -1,6 +1,6 @@
 {
-  "versionCode": 126,
-  "versionName": "1.1.25",
+  "versionCode": 127,
+  "versionName": "1.1.26",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Continental_DM/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Đảo màu logo sang nền đen tối giản với biểu tượng vòng tròn trắng (nai sừng tấm âm bản đen)"
+  "changelog": "• Ẩn mã PIN Nhật ký & mã PIN bảo mật bằng dấu chấm khi mở lại cài đặt\n• Sửa lỗi viết nhật ký nhiều lần trong cùng trang không bị tự động nhảy sang trang mới khi chưa bấm Sang trang"
 }
