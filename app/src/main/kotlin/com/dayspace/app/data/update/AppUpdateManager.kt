@@ -12,13 +12,16 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
+import java.net.URI
 import java.net.URL
+import java.security.MessageDigest
 
 data class AppUpdateInfo(
     val versionCode: Long,
     val versionName: String,
     val apkUrl: String,
-    val changelog: String
+    val changelog: String,
+    val sha256: String = ""
 )
 
 sealed interface UpdateDownloadState {
@@ -37,6 +40,29 @@ sealed interface UpdateCheckResult {
 object AppUpdateManager {
     private const val VERSION_CHECK_URL =
         "https://raw.githubusercontent.com/ducmanh-jr/Continental_DM/main/releases/version.json"
+    private val TRUSTED_APK_HOSTS = setOf("raw.githubusercontent.com", "github.com")
+    private const val TRUSTED_REPO_PREFIX = "/ducmanh-jr/Continental_DM/"
+
+    internal fun isTrustedApkUrl(apkUrl: String): Boolean {
+        val uri = runCatching { URI(apkUrl.trim()) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase() ?: return false
+        val host = uri.host?.lowercase() ?: return false
+        val path = uri.path ?: return false
+        return scheme == "https" && host in TRUSTED_APK_HOSTS && path.startsWith(TRUSTED_REPO_PREFIX)
+    }
+
+    internal fun computeSha256Hex(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(8 * 1024)
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                digest.update(buf, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
 
     fun getCurrentVersionCode(context: Context): Long {
         val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -76,7 +102,8 @@ object AppUpdateManager {
                     }
                 }
                 val changelog = json.optString("changelog", "")
-                if (remoteCode <= 0L || apkUrl.isBlank()) {
+                val sha256 = json.optString("sha256", "").trim().lowercase()
+                if (remoteCode <= 0L || !isTrustedApkUrl(apkUrl)) {
                     return@withContext UpdateCheckResult.Failed
                 }
                 val currentCode = getCurrentVersionCode(context)
@@ -86,7 +113,8 @@ object AppUpdateManager {
                             versionCode = remoteCode,
                             versionName = remoteName.ifBlank { remoteCode.toString() },
                             apkUrl = apkUrl,
-                            changelog = changelog
+                            changelog = changelog,
+                            sha256 = sha256
                         )
                     )
                 } else {
@@ -101,9 +129,13 @@ object AppUpdateManager {
     suspend fun downloadApk(
         context: Context,
         apkUrl: String,
+        expectedSha256: String = "",
         onProgress: (Int) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
+            if (!isTrustedApkUrl(apkUrl)) {
+                error("Untrusted update URL")
+            }
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
             val destFile = File(updatesDir, "dayspace-update.apk")
             val tempFile = File(updatesDir, "dayspace-update.apk.part")
@@ -136,6 +168,13 @@ object AppUpdateManager {
                                 }
                             }
                         }
+                    }
+                }
+                if (expectedSha256.isNotBlank()) {
+                    val actualSha256 = computeSha256Hex(tempFile)
+                    if (!actualSha256.equals(expectedSha256.trim(), ignoreCase = true)) {
+                        tempFile.delete()
+                        error("APK checksum mismatch")
                     }
                 }
                 if (destFile.exists()) destFile.delete()

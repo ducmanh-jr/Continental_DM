@@ -8,7 +8,7 @@
 
 ## 📥 Tải về & Cài đặt APK trên Android
 
-👉 **[Tải ngay Vanguard_Aim-debug.apk (v1.1.27 · 23.1 MB)](https://github.com/ducmanh-jr/Continental_DM/raw/main/releases/Vanguard_Aim-debug.apk)**
+👉 **[Tải ngay Vanguard_Aim-debug.apk (v1.1.28 · 23.3 MB)](https://github.com/ducmanh-jr/Continental_DM/raw/main/releases/Vanguard_Aim-debug.apk)**
 
 *(Hoặc mở thư mục [`releases/Vanguard_Aim-debug.apk`](https://github.com/ducmanh-jr/Continental_DM/blob/main/releases/Vanguard_Aim-debug.apk) và nhấn **Download raw file**.)*
 
@@ -25,13 +25,13 @@
 - **Không gian (`My Files`)**: Cấu trúc Thư mục & Tệp chuẩn OneDrive gồm *Công việc (Tasks)*, *Nhật ký mỗi ngày*, *Ghi chú*, *Danh sách mua sắm*, *Chi tiêu cá nhân*, *Việc cần nhớ*, *Tài liệu cá nhân* kèm menu 3 chấm (`⋮`).
 - **Kế hoạch (`Shared`)**: *Lịch cá nhân* (Ngày/Tuần/Tháng), *Mục tiêu* (Ngày/Tuần/Tháng/Năm/Dài hạn), *Thói quen* (Streak + Calendar Heatmap 28 ngày) và mục *Quan trọng*.
 - **Bộ sưu tập (`Photos`)**: Giao diện OneDrive Photos + lưới **Pinterest Masonry 2 cột**, chọn ảnh từ thư viện hoặc chụp Camera, tự động nén tối ưu dung lượng và lưu bền vững nội bộ.
-- **Tôi (`Me`)**: Hồ sơ & Ảnh đại diện, tổng quan dữ liệu, **Khóa mã PIN 6 số**, **Sao lưu & Khôi phục toàn phần 1 tệp `.ZIP`** (đủ 11 bảng + toàn bộ ảnh), Light/Dark Mode, Tiếng Việt / Tiếng Anh.
+- **Tôi (`Me`)**: Hồ sơ & Ảnh đại diện, tổng quan dữ liệu, **Khóa mã PIN 6 số**, **Sao lưu & Khôi phục toàn phần 1 tệp `.ZIP`** (đủ 12 bảng + toàn bộ ảnh), Light/Dark Mode, Tiếng Việt / Tiếng Anh.
 
 ---
 
 ## 🛠️ Công nghệ sử dụng
 - **Ngôn ngữ & UI**: Kotlin, Jetpack Compose, Material 3 (Fluent 2 tokens), Coil 3
-- **Lưu trữ Local-first**: Room Database (11 bảng), Internal Image Storage (JPEG compression)
+- **Lưu trữ Local-first**: Room Database (12 bảng), Internal Image Storage (JPEG compression)
 - **Thông báo nền**: WorkManager + `BOOT_COMPLETED` BroadcastReceiver + `POST_NOTIFICATIONS`
 
 ---

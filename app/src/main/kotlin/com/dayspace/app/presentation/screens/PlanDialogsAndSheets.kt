@@ -75,6 +75,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.dayspace.app.data.database.CalendarEventEntity
 import com.dayspace.app.data.database.GoalEntity
 import com.dayspace.app.data.database.HabitEntity
+import com.dayspace.app.domain.model.EngagementEngine
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.GoalStepItem
 import com.dayspace.app.domain.model.TaskPriority
@@ -1034,7 +1035,11 @@ fun HabitEditorDialog(
     onSave: (HabitEntity) -> Unit
 ) {
     var title by remember(initialHabit?.id) { mutableStateOf(initialHabit?.title ?: "") }
-    var desc by remember(initialHabit?.id) { mutableStateOf(initialHabit?.description ?: "") }
+    val (initialAnchor, initialNote) = remember(initialHabit?.id, initialHabit?.description) {
+        EngagementEngine.parseHabitAnchor(initialHabit?.description ?: "")
+    }
+    var selectedAnchor by remember(initialHabit?.id) { mutableStateOf(initialAnchor) }
+    var desc by remember(initialHabit?.id) { mutableStateOf(initialNote) }
     var selectedDays by remember(initialHabit?.id) {
         mutableStateOf(initialHabit?.scheduledDaysSet() ?: setOf(1, 2, 3, 4, 5, 6, 7))
     }
@@ -1108,6 +1113,33 @@ fun HabitEditorDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                    Text(
+                        text = if (isEnglish) "Habit anchor (If–Then cue)" else "Neo thói quen (Sau khi...)",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DaySpaceTheme.colors.textPrimary
+                    )
+                    val anchorPresets = if (isEnglish) {
+                        listOf("After waking up", "After lunch", "When sitting at desk", "Before sleep")
+                    } else {
+                        listOf("Sau khi thức dậy", "Sau bữa trưa", "Khi ngồi vào bàn", "Trước khi đi ngủ")
+                    }
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        anchorPresets.forEach { preset ->
+                            val isSelected = selectedAnchor == preset
+                            FilterChip(
+                                selected = isSelected,
+                                onClick = {
+                                    selectedAnchor = if (isSelected) null else preset
+                                },
+                                label = { Text(preset) }
+                            )
+                        }
+                    }
                     Text(
                         text = if (isEnglish) "Schedule preset" else "Chọn nhanh lịch lặp",
                         style = MaterialTheme.typography.labelLarge,
@@ -1218,7 +1250,7 @@ fun HabitEditorDialog(
                             onSave(
                                 base.copy(
                                     title = title.trim(),
-                                    description = desc.trim(),
+                                    description = EngagementEngine.formatHabitWithAnchor(selectedAnchor, desc),
                                     frequencyDays = freq,
                                     chartScope = chartScope
                                 )

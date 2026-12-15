@@ -15,7 +15,9 @@ import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.data.notification.DailyNotificationManager
 import com.dayspace.app.data.storage.ImageCropSpec
+import com.dayspace.app.data.storage.PinSecurityHelper
 import com.dayspace.app.data.storage.computeCropPixelRect
+import com.dayspace.app.data.update.AppUpdateManager
 import com.dayspace.app.domain.model.DevToolboxEngine
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.GoalStepItem
@@ -858,5 +860,55 @@ class DaySpaceUnitTest {
         assertEquals(6, computeHoldRepeatCount(holdDurationMillis = 5_000L))
         assertEquals(2, computeHoldRepeatCount(holdDurationMillis = 2_000L, remainingSlots = 2))
         assertEquals(0, computeHoldRepeatCount(holdDurationMillis = 2_000L, remainingSlots = 0))
+    }
+
+    @Test
+    fun pinSecurityHelper_hashesSaltsVerifiesAndSupportsLegacyPlaintext() {
+        val hash1 = PinSecurityHelper.hashPin("040905")
+        val hash2 = PinSecurityHelper.hashPin("040905")
+        assertTrue(PinSecurityHelper.isHashedPin(hash1))
+        assertFalse(hash1.contains("040905"))
+        assertNotEquals(hash1, hash2)
+
+        assertTrue(PinSecurityHelper.isConfiguredPin(hash1, 6))
+        assertTrue(PinSecurityHelper.verifyPin("040905", hash1))
+        assertFalse(PinSecurityHelper.verifyPin("123456", hash1))
+
+        // Backward compatibility with legacy plaintext 6-digit & 4-digit PINs
+        assertTrue(PinSecurityHelper.isConfiguredPin("040905", 6))
+        assertTrue(PinSecurityHelper.verifyPin("040905", "040905"))
+        assertTrue(PinSecurityHelper.isConfiguredPin("2026", 4))
+        assertTrue(PinSecurityHelper.verifyPin("2026", "2026"))
+        assertFalse(PinSecurityHelper.isConfiguredPin("", 6))
+        assertFalse(PinSecurityHelper.verifyPin("", hash1))
+    }
+
+    @Test
+    fun appUpdateManager_validatesTrustedHttpsGithubUrls() {
+        assertTrue(
+            AppUpdateManager.isTrustedApkUrl(
+                "https://raw.githubusercontent.com/ducmanh-jr/Continental_DM/main/releases/Vanguard_Aim-debug.apk"
+            )
+        )
+        assertTrue(
+            AppUpdateManager.isTrustedApkUrl(
+                "https://github.com/ducmanh-jr/Continental_DM/releases/download/v1.1.27/app.apk"
+            )
+        )
+        assertFalse(
+            AppUpdateManager.isTrustedApkUrl(
+                "http://raw.githubusercontent.com/ducmanh-jr/Continental_DM/main/releases/app.apk"
+            )
+        )
+        assertFalse(
+            AppUpdateManager.isTrustedApkUrl(
+                "https://evil.example.com/ducmanh-jr/Continental_DM/app.apk"
+            )
+        )
+        assertFalse(
+            AppUpdateManager.isTrustedApkUrl(
+                "https://github.com/other-user/other-repo/releases/app.apk"
+            )
+        )
     }
 }

@@ -83,9 +83,13 @@ import com.dayspace.app.data.database.AppSettingsEntity
 import com.dayspace.app.data.database.FeedPostEntity
 import com.dayspace.app.data.update.AppUpdateInfo
 import com.dayspace.app.data.update.UpdateDownloadState
+import com.dayspace.app.domain.model.DailyMomentumSnapshot
+import com.dayspace.app.domain.model.FreshStartAction
+import com.dayspace.app.domain.model.FreshStartPrompt
 import com.dayspace.app.domain.model.MotivationalQuote
 import com.dayspace.app.domain.model.MotivationalQuotes
 import com.dayspace.app.domain.model.QuoteCategory
+import com.dayspace.app.domain.model.ResurfacedKnowledge
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import kotlinx.coroutines.launch
 import java.time.LocalTime
@@ -122,14 +126,23 @@ fun DailyNotificationBriefingSheet(
     ) -> Unit,
     onSendTestNotification: () -> Unit,
     onDownloadUpdate: (AppUpdateInfo) -> Unit = {},
-    onInstallUpdate: () -> Unit = {}
+    onInstallUpdate: () -> Unit = {},
+    dailyMomentum: DailyMomentumSnapshot? = null,
+    onOpenEveningClosure: () -> Unit = {},
+    onOpenWeeklyWrapped: () -> Unit = {},
+    resurfacedKnowledge: ResurfacedKnowledge? = null,
+    onAcknowledgeResurfaced: (String) -> Unit = {},
+    onDismissResurfaced: (String) -> Unit = {},
+    freshStartPrompt: FreshStartPrompt? = null,
+    onTriggerFreshStart: (FreshStartAction) -> Unit = {},
+    onDismissFreshStart: (String) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val accentIndigo = if (isDark) Color(0xFF8B85FF) else Color(0xFF635BFF)
-    val softLavender = if (isDark) Color(0xFF252340) else Color(0xFFF1EFFF)
+    val accentIndigo = MaterialTheme.colorScheme.primary
+    val softLavender = MaterialTheme.colorScheme.primaryContainer
 
     var showSettings by remember { mutableStateOf(false) }
     var activeFilter by remember { mutableStateOf(InspirationFilter.ALL) }
@@ -307,6 +320,42 @@ fun DailyNotificationBriefingSheet(
             }
 
             // Inline Notification Frequency & Sound Settings Panel
+            if (dailyMomentum != null) {
+                DailyMomentumProgressCard(
+                    snapshot = dailyMomentum,
+                    isEnglish = isEnglish,
+                    onOpenEveningClosure = {
+                        onDismiss()
+                        onOpenEveningClosure()
+                    },
+                    onOpenWeeklyWrapped = {
+                        onDismiss()
+                        onOpenWeeklyWrapped()
+                    }
+                )
+            }
+
+            if (freshStartPrompt != null) {
+                FreshStartBanner(
+                    prompt = freshStartPrompt,
+                    isEnglish = isEnglish,
+                    onAction = {
+                        onDismiss()
+                        onTriggerFreshStart(freshStartPrompt.action)
+                    },
+                    onDismiss = { onDismissFreshStart(freshStartPrompt.id) }
+                )
+            }
+
+            if (resurfacedKnowledge != null) {
+                ResurfacedKnowledgeCard(
+                    item = resurfacedKnowledge,
+                    isEnglish = isEnglish,
+                    onAcknowledge = { onAcknowledgeResurfaced(resurfacedKnowledge.id) },
+                    onDismissItem = { onDismissResurfaced(resurfacedKnowledge.id) }
+                )
+            }
+
             AnimatedVisibility(
                 visible = showSettings,
                 enter = expandVertically() + fadeIn(),

@@ -65,6 +65,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -315,10 +316,13 @@ fun PlansScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
+        val selectedTabFraction by remember(pagerState) {
+            derivedStateOf { (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 2f) }
+        }
         PlansSegmentedTabBar(
             sections = sectionTabs,
             selectedIndex = pagerState.currentPage,
-            selectedTabFraction = (pagerState.currentPage + pagerState.currentPageOffsetFraction).coerceIn(0f, 2f),
+            selectedTabFraction = selectedTabFraction,
             onSelect = { target ->
                 scope.launch { pagerState.animateScrollToPage(target) }
             }

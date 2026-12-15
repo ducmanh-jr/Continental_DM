@@ -140,6 +140,8 @@ fun OneDriveTopBar(
     updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
     includeStatusBarPadding: Boolean = true,
     containerColor: Color = MaterialTheme.colorScheme.background,
+    dailyProgressFraction: Float = 0f,
+    isOverdrive: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -151,7 +153,7 @@ fun OneDriveTopBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Left circular Avatar (tap -> Me tab, swipe down -> Home gesture pad, 3x tap in custom space -> Home 1)
-        val hasAvatar = avatarPath.isNotBlank() && File(avatarPath).exists()
+        val hasAvatar = remember(avatarPath) { avatarPath.isNotBlank() && File(avatarPath).exists() }
         val haptic = LocalHapticFeedback.current
         val scope = rememberCoroutineScope()
         val currentOnAvatarClick by rememberUpdatedState(onAvatarClick)
@@ -352,6 +354,8 @@ fun OneDriveTopBar(
         NotificationBellButton(
             hasUnreadInspiration = pendingNotificationCount > 0 || allMissionsCompleted,
             updateDownloadState = updateDownloadState,
+            dailyProgressFraction = dailyProgressFraction,
+            isOverdrive = isOverdrive,
             onClick = onNotificationClick
         )
     }
@@ -361,7 +365,7 @@ fun OneDriveTopBar(
 private fun GoAiTopBarButton(
     onClick: () -> Unit
 ) {
-    val accentIndigo = Color(0xFF635BFF)
+    val accentColor = MaterialTheme.colorScheme.primary
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     val scale = remember { Animatable(1f) }
@@ -390,7 +394,7 @@ private fun GoAiTopBarButton(
                 Icon(
                     imageVector = Icons.Filled.AutoAwesome,
                     contentDescription = "Go AI",
-                    tint = accentIndigo,
+                    tint = accentColor,
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -402,10 +406,12 @@ private fun GoAiTopBarButton(
 private fun NotificationBellButton(
     hasUnreadInspiration: Boolean,
     updateDownloadState: UpdateDownloadState = UpdateDownloadState.Idle,
+    dailyProgressFraction: Float = 0f,
+    isOverdrive: Boolean = false,
     onClick: () -> Unit
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
-    val accentIndigo = Color(0xFF635BFF)
+    val accentColor = MaterialTheme.colorScheme.primary
     val successColor = DaySpaceTheme.colors.success
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
@@ -431,7 +437,7 @@ private fun NotificationBellButton(
     }
 
     val bellTint by animateColorAsState(
-        targetValue = if (hasUnreadInspiration) accentIndigo else DaySpaceTheme.colors.textPrimary,
+        targetValue = if (hasUnreadInspiration) accentColor else DaySpaceTheme.colors.textPrimary,
         animationSpec = tween(260),
         label = "bellTint"
     )
@@ -469,35 +475,69 @@ private fun NotificationBellButton(
                 )
             }
         } else if (updateDownloadState is UpdateDownloadState.ReadyToInstall) {
-            Canvas(modifier = Modifier.size(38.dp)) {
-                drawCircle(
-                    color = successColor.copy(alpha = 0.22f),
-                    radius = size.minDimension * 0.48f,
-                    style = Stroke(width = 2.dp.toPx())
-                )
-            }
-        } else if (hasUnreadInspiration || rippleBurst.value < 0.99f) {
-            Canvas(modifier = Modifier.size(44.dp)) {
-                val radiusBase = size.minDimension * 0.34f
-                if (hasUnreadInspiration) {
+            Box(modifier = Modifier.size(38.dp)) {
+                Canvas(modifier = Modifier.matchParentSize()) {
                     drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                accentIndigo.copy(alpha = 0.18f),
-                                primaryColor.copy(alpha = 0.08f),
-                                Color.Transparent
-                            )
-                        ),
-                        radius = radiusBase * 1.35f * (ambientPulseState?.value ?: 1f)
+                        color = successColor.copy(alpha = 0.22f),
+                        radius = size.minDimension * 0.48f,
+                        style = Stroke(width = 2.dp.toPx())
                     )
                 }
-                val p = rippleBurst.value
-                if (p < 0.99f) {
-                    drawCircle(
-                        color = accentIndigo.copy(alpha = (1f - p) * 0.45f),
-                        radius = radiusBase * (0.8f + p * 0.95f),
-                        style = Stroke(width = 1.8.dp.toPx())
+            }
+        } else {
+            val clampedProgress = dailyProgressFraction.coerceIn(0f, 1f)
+            if (clampedProgress > 0f) {
+                val ringColor = if (clampedProgress >= 1f) successColor else primaryColor
+                val trackRingColor = ringColor.copy(alpha = 0.16f)
+                Canvas(modifier = Modifier.size(36.dp)) {
+                    if (isOverdrive) {
+                        drawCircle(
+                            color = successColor.copy(alpha = 0.10f),
+                            radius = size.minDimension * 0.49f
+                        )
+                    }
+                    drawArc(
+                        color = trackRingColor,
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        style = Stroke(width = 2.dp.toPx())
                     )
+                    drawArc(
+                        color = ringColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f * clampedProgress,
+                        useCenter = false,
+                        style = Stroke(
+                            width = 2.dp.toPx(),
+                            cap = androidx.compose.ui.graphics.StrokeCap.Round
+                        )
+                    )
+                }
+            }
+            if (hasUnreadInspiration || rippleBurst.value < 0.99f) {
+                Canvas(modifier = Modifier.size(44.dp)) {
+                    val radiusBase = size.minDimension * 0.34f
+                    if (hasUnreadInspiration) {
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    accentColor.copy(alpha = 0.18f),
+                                    primaryColor.copy(alpha = 0.08f),
+                                    Color.Transparent
+                                )
+                            ),
+                            radius = radiusBase * 1.35f * (ambientPulseState?.value ?: 1f)
+                        )
+                    }
+                    val p = rippleBurst.value
+                    if (p < 0.99f) {
+                        drawCircle(
+                            color = accentColor.copy(alpha = (1f - p) * 0.45f),
+                            radius = radiusBase * (0.8f + p * 0.95f),
+                            style = Stroke(width = 1.8.dp.toPx())
+                        )
+                    }
                 }
             }
         }
@@ -609,7 +649,7 @@ private fun NotificationBellButton(
                     .clip(CircleShape)
                     .background(
                         Brush.linearGradient(
-                            colors = listOf(accentIndigo, primaryColor)
+                            colors = listOf(accentColor, primaryColor)
                         )
                     )
             )

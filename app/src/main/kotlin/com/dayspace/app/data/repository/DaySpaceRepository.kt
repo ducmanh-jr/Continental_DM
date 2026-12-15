@@ -3,6 +3,7 @@ package com.dayspace.app.data.repository
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import androidx.room.withTransaction
 import com.dayspace.app.data.database.AppSettingsEntity
 import com.dayspace.app.data.database.CalendarEventEntity
 import com.dayspace.app.data.database.CollectionEntity
@@ -16,8 +17,10 @@ import com.dayspace.app.data.database.HabitEntity
 import com.dayspace.app.data.database.HabitRecordEntity
 import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
+import com.dayspace.app.data.storage.GoProfileStorage
 import com.dayspace.app.data.storage.ImageCropSpec
 import com.dayspace.app.data.storage.LocalImageStorage
+import com.dayspace.app.data.storage.NotebookStorage
 import com.dayspace.app.domain.model.DailyExpirationHelper
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.Home3SamplePosts
@@ -146,8 +149,7 @@ class DaySpaceRepository(private val context: Context) {
 
     suspend fun addTaskFocusMinutes(taskId: Long, addedMinutes: Int) {
         if (addedMinutes <= 0) return
-        val existing = db.taskDao().getAllOnce().find { it.id == taskId } ?: return
-        upsertTask(existing.copy(focusMinutes = existing.focusMinutes + addedMinutes))
+        db.taskDao().addFocusMinutes(taskId, addedMinutes, System.currentTimeMillis())
     }
 
     // Journals
@@ -231,31 +233,35 @@ class DaySpaceRepository(private val context: Context) {
     // Collections & Images
     suspend fun upsertCollection(collection: CollectionEntity): Long = db.collectionDao().upsertCollection(collection)
     suspend fun deleteCollection(collection: CollectionEntity) {
-        val allImages = db.collectionDao().getImagesOnce()
-        allImages.forEach { img ->
-            val extras = img.extraCollectionIds
-                .split(",")
-                .mapNotNull { it.trim().toLongOrNull() }
-            val allBoards = buildSet {
-                img.collectionId?.let { add(it) }
-                addAll(extras)
-            }
-            if (collection.id in allBoards) {
-                val remaining = (allBoards - collection.id).sorted()
-                if (remaining.isEmpty()) {
-                    db.collectionDao().deleteImage(img)
-                    imageStorage.deleteFile(img.localFilePath)
-                } else {
-                    db.collectionDao().upsertImage(
-                        img.copy(
-                            collectionId = remaining.firstOrNull(),
-                            extraCollectionIds = if (remaining.size > 1) remaining.drop(1).joinToString(",") else ""
+        val pathsToDelete = mutableListOf<String>()
+        db.withTransaction {
+            val allImages = db.collectionDao().getImagesOnce()
+            allImages.forEach { img ->
+                val extras = img.extraCollectionIds
+                    .split(",")
+                    .mapNotNull { it.trim().toLongOrNull() }
+                val allBoards = buildSet {
+                    img.collectionId?.let { add(it) }
+                    addAll(extras)
+                }
+                if (collection.id in allBoards) {
+                    val remaining = (allBoards - collection.id).sorted()
+                    if (remaining.isEmpty()) {
+                        db.collectionDao().deleteImage(img)
+                        pathsToDelete.add(img.localFilePath)
+                    } else {
+                        db.collectionDao().upsertImage(
+                            img.copy(
+                                collectionId = remaining.firstOrNull(),
+                                extraCollectionIds = if (remaining.size > 1) remaining.drop(1).joinToString(",") else ""
+                            )
                         )
-                    )
+                    }
                 }
             }
+            db.collectionDao().deleteCollection(collection)
         }
-        db.collectionDao().deleteCollection(collection)
+        pathsToDelete.forEach { imageStorage.deleteFile(it) }
     }
 
     suspend fun importCollectionImage(
@@ -494,8 +500,9 @@ class DaySpaceRepository(private val context: Context) {
         }
     }
 
-    suspend fun cleanupOrphanedStorage(): Int {
+    suspend fun cleanupOrphanedStorage(): Int = withContext(Dispatchers.IO) {
         imageStorage.clearCameraCache()
+        val nbData = NotebookStorage.load(context)
         val referenced = buildSet {
             db.collectionDao().getImagesOnce().forEach { add(it.localFilePath) }
             db.dailyJournalDao().getAllOnce().forEach { j ->
@@ -507,10 +514,21 @@ class DaySpaceRepository(private val context: Context) {
             db.goalDao().getAllOnce().forEach { g ->
                 if (!g.imagePath.isNullOrBlank()) add(g.imagePath)
             }
+            nbData.journalImages.forEach { if (it.imagePath.isNotBlank()) add(it.imagePath) }
+            nbData.noteImages.forEach { if (it.imagePath.isNotBlank()) add(it.imagePath) }
             val avatar = getSettingsOnce().avatarPath
             if (avatar.isNotBlank()) add(avatar)
         }
-        return imageStorage.cleanupOrphanFiles(referenced)
+        var deleted = imageStorage.cleanupOrphanFiles(referenced)
+        val legacyNbDir = File(context.filesDir, "notebook_images")
+        if (legacyNbDir.exists()) {
+            legacyNbDir.listFiles()?.forEach { file ->
+                if (file.isFile && file.absolutePath !in referenced) {
+                    if (file.delete()) deleted++
+                }
+            }
+        }
+        deleted
     }
 
     suspend fun updateCollectionImage(image: CollectionImageEntity) {
@@ -548,7 +566,14 @@ class DaySpaceRepository(private val context: Context) {
     }
     suspend fun deleteExpense(expense: ExpenseEntity) = db.expenseDao().delete(expense)
 
-    fun getImageStorageBytes(): Long = imageStorage.calculateStorageBytes()
+    suspend fun getImageStorageBytes(): Long = withContext(Dispatchers.IO) {
+        val mainBytes = imageStorage.calculateStorageBytes()
+        val legacyNbBytes = File(context.filesDir, "notebook_images")
+            .listFiles()
+            ?.filter { it.isFile }
+            ?.sumOf { it.length() } ?: 0L
+        mainBytes + legacyNbBytes
+    }
 
     private suspend fun clearDatabaseTables() {
         db.taskDao().clearAll()
@@ -563,15 +588,26 @@ class DaySpaceRepository(private val context: Context) {
         db.expenseDao().clearAll()
     }
 
-    suspend fun clearAllPersonalData() {
-        clearDatabaseTables()
+    suspend fun clearAllPersonalData() = withContext(Dispatchers.IO) {
+        db.withTransaction {
+            clearDatabaseTables()
+            db.appSettingsDao().upsert(AppSettingsEntity())
+        }
         imageStorage.clearAllImages()
-        db.appSettingsDao().upsert(AppSettingsEntity())
+        runCatching { File(context.filesDir, "notebook_images").deleteRecursively() }
+        NotebookStorage.clear(context)
+        GoProfileStorage.clear(context)
+        context.getSharedPreferences("dayspace_ui_prefs", Context.MODE_PRIVATE)
+            .edit()
+            .remove("custom_home_spaces_json")
+            .remove("hidden_home_feed_keys")
+            .putBoolean("has_pin_lock", false)
+            .apply()
     }
 
-    suspend fun exportBackupJson(): String {
+    suspend fun exportBackupJson(): String = withContext(Dispatchers.IO) {
         val root = JSONObject()
-        root.put("version", 2)
+        root.put("version", 3)
         root.put("exportedAt", System.currentTimeMillis())
 
         val tasksArr = JSONArray()
@@ -702,6 +738,7 @@ class DaySpaceRepository(private val context: Context) {
                 put("tags", img.tags)
                 put("aspectRatio", img.aspectRatio.toDouble())
                 put("isFavorite", img.isFavorite)
+                put("isPinned", img.isPinned)
                 put("createdAt", img.createdAt)
             })
         }
@@ -753,9 +790,24 @@ class DaySpaceRepository(private val context: Context) {
             put("morningReminderHour", s.morningReminderHour)
             put("morningReminderMinute", s.morningReminderMinute)
             put("homeWidgetsOrder", s.homeWidgetsOrder)
+            put("inspirationEnabled", s.inspirationEnabled)
+            put("inspirationIntervalMinutes", s.inspirationIntervalMinutes)
+            put("inspirationContentMode", s.inspirationContentMode)
+            put("inspirationSoundMode", s.inspirationSoundMode)
+            put("inspirationQuietHoursEnabled", s.inspirationQuietHoursEnabled)
         })
 
-        return root.toString(2)
+        val nbData = NotebookStorage.load(context)
+        root.put("notebooks", NotebookStorage.toJsonObject(nbData) { path -> File(path).name })
+
+        val uiPrefs = context.getSharedPreferences("dayspace_ui_prefs", Context.MODE_PRIVATE)
+        val customSpacesJson = uiPrefs.getString("custom_home_spaces_json", "").orEmpty()
+        if (customSpacesJson.isNotBlank()) {
+            root.put("customSpaces", customSpacesJson)
+        }
+        root.put("goProfile", GoProfileStorage.toJsonObject(GoProfileStorage.load(context)))
+
+        return@withContext root.toString(2)
     }
 
     suspend fun exportFullBackupToZip(destUri: Uri): Boolean = withContext(Dispatchers.IO) {
@@ -767,11 +819,18 @@ class DaySpaceRepository(private val context: Context) {
                     zos.write(jsonBytes)
                     zos.closeEntry()
 
-                    imageStorage.imagesDir.listFiles()?.forEach { file ->
-                        if (file.isFile) {
-                            zos.putNextEntry(ZipEntry("images/${file.name}"))
-                            file.inputStream().use { it.copyTo(zos) }
-                            zos.closeEntry()
+                    val addedNames = HashSet<String>()
+                    val imageDirs = listOf(
+                        imageStorage.imagesDir,
+                        File(context.filesDir, "notebook_images")
+                    )
+                    imageDirs.forEach { dir ->
+                        dir.listFiles()?.forEach { file ->
+                            if (file.isFile && addedNames.add(file.name)) {
+                                zos.putNextEntry(ZipEntry("images/${file.name}"))
+                                file.inputStream().use { it.copyTo(zos) }
+                                zos.closeEntry()
+                            }
                         }
                     }
                 }
@@ -802,42 +861,59 @@ class DaySpaceRepository(private val context: Context) {
 
     suspend fun importFullBackupFromZip(sourceUri: Uri, replaceExisting: Boolean = true): Int = withContext(Dispatchers.IO) {
         var jsonText: String? = null
-        val restoredFiles = mutableMapOf<String, String>()
-        context.contentResolver.openInputStream(sourceUri)?.use { input ->
-            ZipInputStream(input).use { zis ->
-                var entry = zis.nextEntry
-                while (entry != null) {
-                    if (!entry.isDirectory) {
-                        if (entry.name == "backup.json") {
-                            jsonText = zis.readBytes().toString(Charsets.UTF_8)
-                        } else if (entry.name.startsWith("images/")) {
-                            val fileName = File(entry.name).name
-                            if (fileName.isNotBlank()) {
-                                val dest = File(imageStorage.imagesDir, fileName)
-                                dest.outputStream().use { zis.copyTo(it) }
-                                restoredFiles[fileName] = dest.absolutePath
+        val stagingDir = File(context.cacheDir, "zip_restore_${System.currentTimeMillis()}").apply { mkdirs() }
+        val stagedFiles = mutableMapOf<String, File>()
+        try {
+            context.contentResolver.openInputStream(sourceUri)?.use { input ->
+                ZipInputStream(input).use { zis ->
+                    var entry = zis.nextEntry
+                    while (entry != null) {
+                        if (!entry.isDirectory) {
+                            if (entry.name == "backup.json") {
+                                jsonText = zis.readBytes().toString(Charsets.UTF_8)
+                            } else if (entry.name.startsWith("images/")) {
+                                val fileName = File(entry.name).name
+                                if (fileName.isNotBlank() && !fileName.contains("..")) {
+                                    val staged = File(stagingDir, fileName)
+                                    staged.outputStream().use { zis.copyTo(it) }
+                                    stagedFiles[fileName] = staged
+                                }
                             }
                         }
+                        zis.closeEntry()
+                        entry = zis.nextEntry
                     }
-                    zis.closeEntry()
-                    entry = zis.nextEntry
                 }
+            } ?: error("Cannot open backup archive")
+            val text = jsonText ?: error("Missing backup.json")
+            // Validate JSON before committing any image files or touching database
+            JSONObject(text)
+            val restoredFiles = mutableMapOf<String, String>()
+            stagedFiles.forEach { (fileName, staged) ->
+                val dest = File(imageStorage.imagesDir, fileName)
+                if (!staged.renameTo(dest)) {
+                    staged.copyTo(dest, overwrite = true)
+                    staged.delete()
+                }
+                restoredFiles[fileName] = dest.absolutePath
             }
+            importBackupJson(text, restoredFiles, replaceExisting)
+        } finally {
+            runCatching { stagingDir.deleteRecursively() }
         }
-        val text = jsonText ?: error("Missing backup.json")
-        importBackupJson(text, restoredFiles, replaceExisting)
     }
 
     suspend fun importBackupJson(
         jsonText: String,
         restoredImageMap: Map<String, String> = emptyMap(),
         replaceExisting: Boolean = false
-    ): Int {
+    ): Int = withContext(Dispatchers.IO) {
         val root = JSONObject(jsonText)
-        if (replaceExisting) {
-            clearDatabaseTables()
-        }
         var importedCount = 0
+        db.withTransaction {
+            if (replaceExisting) {
+                clearDatabaseTables()
+            }
 
         root.optJSONArray("tasks")?.let { arr ->
             for (i in 0 until arr.length()) {
@@ -1013,6 +1089,7 @@ class DaySpaceRepository(private val context: Context) {
                         tags = obj.optString("tags", ""),
                         aspectRatio = obj.optDouble("aspectRatio", 0.8).toFloat(),
                         isFavorite = obj.optBoolean("isFavorite", false),
+                        isPinned = obj.optBoolean("isPinned", false),
                         createdAt = obj.optLong("createdAt", System.currentTimeMillis())
                     )
                 )
@@ -1077,11 +1154,39 @@ class DaySpaceRepository(private val context: Context) {
                     morningReminderEnabled = s.optBoolean("morningReminderEnabled", cur.morningReminderEnabled),
                     morningReminderHour = s.optInt("morningReminderHour", cur.morningReminderHour),
                     morningReminderMinute = s.optInt("morningReminderMinute", cur.morningReminderMinute),
-                    homeWidgetsOrder = s.optString("homeWidgetsOrder", cur.homeWidgetsOrder)
+                    homeWidgetsOrder = s.optString("homeWidgetsOrder", cur.homeWidgetsOrder),
+                    inspirationEnabled = s.optBoolean("inspirationEnabled", cur.inspirationEnabled),
+                    inspirationIntervalMinutes = s.optInt("inspirationIntervalMinutes", cur.inspirationIntervalMinutes),
+                    inspirationContentMode = s.optString("inspirationContentMode", cur.inspirationContentMode),
+                    inspirationSoundMode = s.optString("inspirationSoundMode", cur.inspirationSoundMode),
+                    inspirationQuietHoursEnabled = s.optBoolean("inspirationQuietHoursEnabled", cur.inspirationQuietHoursEnabled)
                 )
             )
         }
-        return importedCount
+        } // end db.withTransaction
+
+        root.optJSONObject("notebooks")?.let { nbJson ->
+            val restoredNb = NotebookStorage.fromJsonObject(nbJson) { storedPathOrName ->
+                val name = File(storedPathOrName).name
+                restoredImageMap[name] ?: storedPathOrName
+            }
+            NotebookStorage.save(context, restoredNb)
+            importedCount += restoredNb.journalEntries.size + restoredNb.noteEntries.size
+        }
+
+        val customSpacesJson = root.optString("customSpaces", "")
+        if (customSpacesJson.isNotBlank()) {
+            context.getSharedPreferences("dayspace_ui_prefs", Context.MODE_PRIVATE)
+                .edit()
+                .putString("custom_home_spaces_json", customSpacesJson)
+                .apply()
+        }
+
+        root.optJSONObject("goProfile")?.let { gpJson ->
+            GoProfileStorage.save(context, GoProfileStorage.fromJsonObject(gpJson))
+        }
+
+        return@withContext importedCount
     }
 
     suspend fun seedStarterDataIfRequested() {

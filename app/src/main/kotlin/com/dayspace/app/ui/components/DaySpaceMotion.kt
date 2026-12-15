@@ -53,6 +53,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -512,4 +514,23 @@ fun AnimatedCopyActionButton(
             }
         }
     }
+}
+
+enum class HapticTier {
+    LIGHT_TICK,
+    MEDIUM_HABIT,
+    CELEBRATION_BURST
+}
+
+fun performLayeredHaptic(haptic: HapticFeedback, tier: HapticTier) {
+    when (tier) {
+        HapticTier.LIGHT_TICK -> haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        HapticTier.MEDIUM_HABIT, HapticTier.CELEBRATION_BURST -> haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+}
+
+suspend fun playCelebrationHaptic(haptic: HapticFeedback) {
+    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    delay(65L)
+    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
 }

@@ -17,8 +17,10 @@ class BootCompletedReceiver : BroadcastReceiver() {
             val pendingResult = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    val settings = DaySpaceRepository(context).getSettingsOnce()
-                    DailyNotificationManager.scheduleAll(context, settings)
+                    runCatching {
+                        val settings = DaySpaceRepository(context).getSettingsOnce()
+                        DailyNotificationManager.scheduleAll(context, settings)
+                    }
                 } finally {
                     pendingResult.finish()
                 }

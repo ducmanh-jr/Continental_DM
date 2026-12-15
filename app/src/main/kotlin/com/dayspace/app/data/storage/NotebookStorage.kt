@@ -24,28 +24,13 @@ object NotebookStorage {
         val file = File(context.filesDir, FILE_NAME)
         if (!file.exists()) return NotebookBookData()
         return runCatching {
-            val root = JSONObject(file.readText(Charsets.UTF_8))
-            NotebookBookData(
-                journalEntries = decodeList(root.optJSONArray("journals")),
-                noteEntries = decodeList(root.optJSONArray("notes")),
-                journalImages = decodeImages(root.optJSONArray("journalImages")),
-                noteImages = decodeImages(root.optJSONArray("noteImages")),
-                journalTrailingBlankPage = root.optBoolean("journalBlank", false),
-                noteTrailingBlankPage = root.optBoolean("noteBlank", false)
-            )
+            fromJsonObject(JSONObject(file.readText(Charsets.UTF_8)))
         }.getOrElse { NotebookBookData() }
     }
 
     fun save(context: Context, data: NotebookBookData) {
         runCatching {
-            val root = JSONObject().apply {
-                put("journals", encodeList(data.journalEntries))
-                put("notes", encodeList(data.noteEntries))
-                put("journalImages", encodeImages(data.journalImages))
-                put("noteImages", encodeImages(data.noteImages))
-                put("journalBlank", data.journalTrailingBlankPage)
-                put("noteBlank", data.noteTrailingBlankPage)
-            }
+            val root = toJsonObject(data)
             val file = File(context.filesDir, FILE_NAME)
             val tmp = File(context.filesDir, "$FILE_NAME.tmp")
             tmp.writeText(root.toString(), Charsets.UTF_8)
@@ -55,6 +40,37 @@ object NotebookStorage {
             }
         }
     }
+
+    fun clear(context: Context) {
+        runCatching {
+            File(context.filesDir, FILE_NAME).delete()
+            File(context.filesDir, "$FILE_NAME.tmp").delete()
+        }
+    }
+
+    fun toJsonObject(
+        data: NotebookBookData,
+        pathTransform: (String) -> String = { it }
+    ): JSONObject = JSONObject().apply {
+        put("journals", encodeList(data.journalEntries))
+        put("notes", encodeList(data.noteEntries))
+        put("journalImages", encodeImages(data.journalImages, pathTransform))
+        put("noteImages", encodeImages(data.noteImages, pathTransform))
+        put("journalBlank", data.journalTrailingBlankPage)
+        put("noteBlank", data.noteTrailingBlankPage)
+    }
+
+    fun fromJsonObject(
+        root: JSONObject,
+        pathTransform: (String) -> String = { it }
+    ): NotebookBookData = NotebookBookData(
+        journalEntries = decodeList(root.optJSONArray("journals")),
+        noteEntries = decodeList(root.optJSONArray("notes")),
+        journalImages = decodeImages(root.optJSONArray("journalImages"), pathTransform),
+        noteImages = decodeImages(root.optJSONArray("noteImages"), pathTransform),
+        journalTrailingBlankPage = root.optBoolean("journalBlank", false),
+        noteTrailingBlankPage = root.optBoolean("noteBlank", false)
+    )
 
     private fun decodeList(arr: JSONArray?): List<NotebookEntry> {
         if (arr == null) return emptyList()
@@ -93,12 +109,17 @@ object NotebookStorage {
         return arr
     }
 
-    private fun decodeImages(arr: JSONArray?): List<NotebookImageAttachment> {
+    private fun decodeImages(
+        arr: JSONArray?,
+        pathTransform: (String) -> String = { it }
+    ): List<NotebookImageAttachment> {
         if (arr == null) return emptyList()
         return buildList(arr.length()) {
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
-                val path = obj.optString("path", "")
+                val rawPath = obj.optString("path", "")
+                if (rawPath.isBlank()) continue
+                val path = pathTransform(rawPath)
                 if (path.isBlank()) continue
                 val aspectName = obj.optString("aspect", NotebookImageAspect.FREE.name)
                 val aspect = runCatching { NotebookImageAspect.valueOf(aspectName) }.getOrDefault(NotebookImageAspect.FREE)
@@ -123,13 +144,18 @@ object NotebookStorage {
         }
     }
 
-    private fun encodeImages(images: List<NotebookImageAttachment>): JSONArray {
+    private fun encodeImages(
+        images: List<NotebookImageAttachment>,
+        pathTransform: (String) -> String = { it }
+    ): JSONArray {
         val arr = JSONArray()
         images.forEach { img ->
+            val encodedPath = pathTransform(img.imagePath)
+            if (encodedPath.isBlank()) return@forEach
             arr.put(
                 JSONObject().apply {
                     put("id", img.id)
-                    put("path", img.imagePath)
+                    put("path", encodedPath)
                     if (img.targetEntryId != null) {
                         put("targetEntryId", img.targetEntryId)
                     } else {

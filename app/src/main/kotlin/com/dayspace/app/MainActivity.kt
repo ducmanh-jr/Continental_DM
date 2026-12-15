@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -114,14 +115,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dayspace.app.data.database.FeedPostEntity
 import com.dayspace.app.data.database.GoalEntity
 import com.dayspace.app.data.database.NoteEntity
+import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.data.notification.DailyReminderWorker
+import com.dayspace.app.data.storage.PinSecurityHelper
 import com.dayspace.app.data.update.UpdateDownloadState
 import com.dayspace.app.domain.model.AppThemeMode
+import com.dayspace.app.domain.model.EngagementEngine
+import com.dayspace.app.domain.model.FreshStartAction
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.domain.model.NotebookKind
@@ -152,11 +158,15 @@ import com.dayspace.app.ui.components.AnimatedCounterText
 import com.dayspace.app.ui.components.CelebrationConfettiOverlay
 import com.dayspace.app.ui.components.LocalCelebrationOrigin
 import com.dayspace.app.ui.components.DailyNotificationBriefingSheet
+import com.dayspace.app.ui.components.EveningClosureRitualSheet
+import com.dayspace.app.ui.components.FlowEntryDialog
+import com.dayspace.app.ui.components.FreshStartBanner
 import com.dayspace.app.ui.components.GoAiChatSheet
 import com.dayspace.app.ui.components.LocalReduceMotion
 import com.dayspace.app.ui.components.OneDriveBottomNav
 import com.dayspace.app.ui.components.OneDriveFloatingSearchAndFab
 import com.dayspace.app.ui.components.OneDriveTopBar
+import com.dayspace.app.ui.components.WeeklyWrappedStoryDialog
 import com.dayspace.app.ui.components.rememberHomeHeaderScrollState
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import dev.chrisbanes.haze.HazeStyle
@@ -165,10 +175,12 @@ import dev.chrisbanes.haze.hazeEffect
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 
 class MainActivity : ComponentActivity() {
     private val viewModel: DaySpaceViewModel by viewModels()
+    private var lastStoppedElapsedMs: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -200,9 +212,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (lastStoppedElapsedMs > 0L) {
+            val awayMs = SystemClock.elapsedRealtime() - lastStoppedElapsedMs
+            lastStoppedElapsedMs = 0L
+            if (awayMs >= BACKGROUND_PIN_RELOCK_MS) {
+                viewModel.lockPinIfConfigured()
+            }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        lastStoppedElapsedMs = SystemClock.elapsedRealtime()
+    }
+
     override fun onResume() {
         super.onResume()
         viewModel.checkForAppUpdate(manual = false)
+    }
+
+    companion object {
+        private const val BACKGROUND_PIN_RELOCK_MS = 120_000L
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -247,9 +279,7 @@ private fun DaySpaceRoot(
     val context = LocalContext.current
     val view = LocalView.current
 
-    val showPinWhiteSplash = !state.isSettingsLoaded && state.hasPinLockHint
-    val showPinOverlay = state.isSettingsLoaded && state.isPinLocked
-    val useLightSystemBars = showPinWhiteSplash || showPinOverlay || !darkTheme
+    val useLightSystemBars = !darkTheme
 
     LaunchedEffect(view, useLightSystemBars) {
         val window = (view.context as? Activity)?.window ?: return@LaunchedEffect
@@ -262,7 +292,7 @@ private fun DaySpaceRoot(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(if (state.hasPinLockHint) Color.White else MaterialTheme.colorScheme.background)
+                .background(MaterialTheme.colorScheme.background)
         )
         return
     }
@@ -341,7 +371,7 @@ private fun DaySpaceUnlockedContent(
     var pendingJournalPinPrompt by remember { mutableStateOf(false) }
 
     val openJournalWithPinCheck: () -> Unit = {
-        if (state.settings.journalPinCode.length == 4) {
+        if (PinSecurityHelper.isConfiguredPin(state.settings.journalPinCode, 4)) {
             pendingJournalPinPrompt = true
         } else {
             viewModel.openNotebook(NotebookKind.JOURNAL)
@@ -441,10 +471,129 @@ private fun DaySpaceUnlockedContent(
     }
     var hasUnreadInspiration by remember(todayKey) { mutableStateOf(true) }
     var showNotificationSheet by remember { mutableStateOf(false) }
+    var showEveningClosureSheet by remember { mutableStateOf(false) }
+    var showWeeklyWrappedDialog by remember { mutableStateOf(false) }
     var showGoAiSheet by remember { mutableStateOf(false) }
     val goChatMessages by viewModel.goChatMessages.collectAsStateWithLifecycle()
     val goProfile by viewModel.goProfile.collectAsStateWithLifecycle()
     var showQuickCreateGoalDialog by remember { mutableStateOf(false) }
+
+    val uiPrefs = remember(context) {
+        context.getSharedPreferences("dayspace_ui_prefs", android.content.Context.MODE_PRIVATE)
+    }
+    var dismissedResurfacedIds by remember {
+        mutableStateOf(uiPrefs.getStringSet("resurfaced_dismissed_ids", emptySet())?.toSet() ?: emptySet())
+    }
+    var dismissedFreshStartIds by remember {
+        mutableStateOf(uiPrefs.getStringSet("fresh_start_dismissed_ids", emptySet())?.toSet() ?: emptySet())
+    }
+    var showFlowEntryDialog by remember { mutableStateOf(false) }
+    var flowEntryInitialTitle by remember { mutableStateOf("") }
+    var flowEntryInitialMinutes by remember { mutableIntStateOf(25) }
+    var flowEntryTask by remember { mutableStateOf<TaskEntity?>(null) }
+
+    val openFlowEntry: (TaskEntity?, String, Int) -> Unit = { task, title, minutes ->
+        flowEntryTask = task
+        flowEntryInitialTitle = title
+        flowEntryInitialMinutes = minutes
+        showFlowEntryDialog = true
+    }
+
+    val triggerFreshStartAction: (FreshStartAction) -> Unit = { action ->
+        when (action) {
+            FreshStartAction.OPEN_EVENING_CLOSURE -> showEveningClosureSheet = true
+            FreshStartAction.OPEN_WEEKLY_WRAPPED -> showWeeklyWrappedDialog = true
+            FreshStartAction.OPEN_GOALS -> {
+                plansSubSection = 1
+                viewModel.selectTab(MainTab.PLANS)
+            }
+        }
+    }
+
+    val todayMoments = remember(
+        todayKey,
+        state.tasks,
+        state.habits,
+        state.habitRecords,
+        state.expenses,
+        state.collectionImages,
+        state.isEnglish
+    ) {
+        EngagementEngine.buildTodayMoments(
+            dateKey = todayKey,
+            tasks = state.tasks,
+            habits = state.habits,
+            habitRecords = state.habitRecords,
+            expenses = state.expenses,
+            images = state.collectionImages,
+            isEnglish = state.isEnglish
+        )
+    }
+    val dailyMomentum = remember(
+        todayKey,
+        state.tasks,
+        state.habits,
+        state.habitRecords,
+        state.journals,
+        state.focusSession?.elapsedSeconds,
+        goProfile.userTitle
+    ) {
+        EngagementEngine.computeDailyMomentum(
+            tasks = state.tasks,
+            habits = state.habits,
+            habitRecords = state.habitRecords,
+            journals = state.journals,
+            focusMinutesToday = (state.focusSession?.elapsedSeconds ?: 0) / 60,
+            today = todayDate,
+            currentHour = LocalTime.now().hour,
+            userTitle = goProfile.userTitle
+        )
+    }
+    val resurfacedKnowledge = remember(
+        todayKey,
+        state.notes,
+        state.journals,
+        state.feedPosts,
+        dismissedResurfacedIds
+    ) {
+        EngagementEngine.pickSpacedResurfacingItem(
+            notes = state.notes,
+            journals = state.journals,
+            feedPosts = state.feedPosts,
+            dismissedIds = dismissedResurfacedIds,
+            today = todayDate
+        )
+    }
+    val freshStartPrompt = remember(
+        todayKey,
+        dailyMomentum.hasJournalToday,
+        dismissedFreshStartIds
+    ) {
+        EngagementEngine.computeFreshStartPrompt(
+            today = todayDate,
+            currentHour = LocalTime.now().hour,
+            hasJournalToday = dailyMomentum.hasJournalToday,
+            dismissedIds = dismissedFreshStartIds
+        )
+    }
+    val dynamicGoPrompts = remember(
+        todayKey,
+        state.tasks,
+        state.habits,
+        state.habitRecords,
+        state.journals,
+        state.isEnglish
+    ) {
+        EngagementEngine.buildDynamicGoPrompts(
+            tasks = state.tasks,
+            habits = state.habits,
+            habitRecords = state.habitRecords,
+            journals = state.journals,
+            today = todayDate,
+            currentHour = LocalTime.now().hour,
+            isEnglish = state.isEnglish
+        )
+    }
 
     val mainTabs = MainTab.entries
     val mainPagerState = rememberPagerState(
@@ -688,12 +837,14 @@ private fun DaySpaceUnlockedContent(
                                         images = nbImages,
                                         hasTrailingBlankPage = nbBlank,
                                         isEnglish = state.isEnglish,
+                                        todayMoments = todayMoments,
                                         onAddEntry = { title, body, insertAfterEntryId ->
                                             viewModel.addNotebookEntry(currentNb, title, body, insertAfterEntryId)
                                         },
                                         onUpdateEntry = { id, title, body -> viewModel.updateNotebookEntry(currentNb, id, title, body) },
                                         onNewPage = { viewModel.startNewNotebookPage(currentNb) },
                                         onDeleteEntry = { id -> viewModel.deleteNotebookEntry(currentNb, id) },
+                                        onImportImage = { uri -> viewModel.importRawImagePath(uri) },
                                         onSaveImage = { img -> viewModel.saveNotebookImage(currentNb, img) },
                                         onDeleteImage = { imgId -> viewModel.deleteNotebookImage(currentNb, imgId) },
                                         onBack = { viewModel.openNotebook(null) }
@@ -714,7 +865,8 @@ private fun DaySpaceUnlockedContent(
                                     onTrashNote = { viewModel.moveNoteToTrash(it) },
                                     onSaveExpense = { viewModel.saveExpense(it) },
                                     onDeleteExpense = { viewModel.deleteExpense(it) },
-                                    onStartFocusTask = { task -> viewModel.startFocusSession(task, 25, false) },
+                                    onStartFocusTask = { task -> openFlowEntry(task, task.title, 25) },
+                                    onStartQuickFocus = { mins -> openFlowEntry(null, "", mins) },
                                     onOpenSearch = { viewModel.setSearchActive(true) },
                                     onCopyDailyStandup = {
                                         val md = buildDailyStandupMarkdown(
@@ -875,6 +1027,34 @@ private fun DaySpaceUnlockedContent(
                     }
 
                     AnimatedVisibility(
+                        visible = displayTab == MainTab.HOME &&
+                            state.activeHomePage == 1 &&
+                            state.focusSession == null &&
+                            freshStartPrompt != null &&
+                            !portalController.isLiftedOrFlying,
+                        enter = slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
+                        exit = slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(140)),
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .navigationBarsPadding()
+                            .padding(start = 16.dp, end = 96.dp, bottom = 20.dp)
+                    ) {
+                        freshStartPrompt?.let { prompt ->
+                            FreshStartBanner(
+                                prompt = prompt,
+                                isEnglish = state.isEnglish,
+                                compact = true,
+                                onAction = { triggerFreshStartAction(prompt.action) },
+                                onDismiss = {
+                                    val next = dismissedFreshStartIds + prompt.id
+                                    dismissedFreshStartIds = next
+                                    uiPrefs.edit { putStringSet("fresh_start_dismissed_ids", next) }
+                                }
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(
                         visible = displayTab != MainTab.ME && !portalController.isLiftedOrFlying && !(displayTab == MainTab.FILES && activeNotebook != null),
                         enter = slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
                         exit = slideOutVertically(tween(180, easing = FastOutSlowInEasing)) { it / 2 } + fadeOut(tween(140)),
@@ -961,6 +1141,8 @@ private fun DaySpaceUnlockedContent(
                             updateDownloadState = state.updateDownloadState,
                             includeStatusBarPadding = false,
                             containerColor = Color.Transparent,
+                            dailyProgressFraction = dailyMomentum.progressPercent / 100f,
+                            isOverdrive = dailyMomentum.isOverdrive,
                             modifier = Modifier.testTag("home_top_header")
                         )
                         OneDriveBottomNav(
@@ -1181,7 +1363,9 @@ private fun DaySpaceUnlockedContent(
                 viewModel.importFolderAsBoard(treeUri)
             },
             onImportCroppedRawImage = { uri, cropSpec -> viewModel.importRawImagePath(uri, cropSpec) },
-            onCropSavedRawImage = { path, cropSpec -> viewModel.cropExistingRawImage(path, cropSpec) }
+            onCropSavedRawImage = { path, cropSpec -> viewModel.cropExistingRawImage(path, cropSpec) },
+            onOpenEveningClosure = { showEveningClosureSheet = true },
+            onStartQuickFocus = { openFlowEntry(null, "", 25) }
         )
     }
 
@@ -1232,11 +1416,81 @@ private fun DaySpaceUnlockedContent(
                 )
             },
             onDownloadUpdate = { viewModel.startUpdateDownloadOrInstall() },
-            onInstallUpdate = { viewModel.startUpdateDownloadOrInstall() }
+            onInstallUpdate = { viewModel.startUpdateDownloadOrInstall() },
+            dailyMomentum = dailyMomentum,
+            onOpenEveningClosure = { showEveningClosureSheet = true },
+            onOpenWeeklyWrapped = { showWeeklyWrappedDialog = true },
+            resurfacedKnowledge = resurfacedKnowledge,
+            onAcknowledgeResurfaced = { id ->
+                val next = dismissedResurfacedIds + id
+                dismissedResurfacedIds = next
+                uiPrefs.edit { putStringSet("resurfaced_dismissed_ids", next) }
+                viewModel.triggerCelebration()
+            },
+            onDismissResurfaced = { id ->
+                val next = dismissedResurfacedIds + id
+                dismissedResurfacedIds = next
+                uiPrefs.edit { putStringSet("resurfaced_dismissed_ids", next) }
+            },
+            freshStartPrompt = freshStartPrompt,
+            onTriggerFreshStart = triggerFreshStartAction,
+            onDismissFreshStart = { id ->
+                val next = dismissedFreshStartIds + id
+                dismissedFreshStartIds = next
+                uiPrefs.edit { putStringSet("fresh_start_dismissed_ids", next) }
+            }
         )
     }
 
-    if (pendingJournalPinPrompt && state.settings.journalPinCode.length == 4) {
+    if (allowDialogs && showEveningClosureSheet) {
+        val existingTodayJournal = remember(state.journals, todayKey) {
+            state.journals.firstOrNull { it.dateKey == todayKey }
+        }
+        EveningClosureRitualSheet(
+            tasks = state.tasks,
+            todayMoments = todayMoments,
+            existingTodayJournal = existingTodayJournal,
+            isEnglish = state.isEnglish,
+            onToggleTaskDone = { viewModel.toggleTaskDone(it) },
+            onSaveClosureJournal = { journal -> viewModel.saveJournal(journal, showToast = true) },
+            onTriggerCelebration = { viewModel.triggerCelebration() },
+            onDismiss = { showEveningClosureSheet = false }
+        )
+    }
+
+    if (allowDialogs && showWeeklyWrappedDialog) {
+        val weeklyWrapped = remember(
+            todayKey,
+            state.tasks,
+            state.goals,
+            state.habits,
+            state.habitRecords,
+            state.journals,
+            state.collectionImages,
+            state.expenses,
+            goProfile.userTitle
+        ) {
+            EngagementEngine.buildWeeklyWrapped(
+                tasks = state.tasks,
+                goals = state.goals,
+                habits = state.habits,
+                habitRecords = state.habitRecords,
+                journals = state.journals,
+                images = state.collectionImages,
+                expenses = state.expenses,
+                userTitle = goProfile.userTitle,
+                today = todayDate
+            )
+        }
+        WeeklyWrappedStoryDialog(
+            report = weeklyWrapped,
+            isEnglish = state.isEnglish,
+            onNavigatePlans = { navigateToTab(MainTab.PLANS) },
+            onDismiss = { showWeeklyWrappedDialog = false }
+        )
+    }
+
+    if (pendingJournalPinPrompt && PinSecurityHelper.isConfiguredPin(state.settings.journalPinCode, 4)) {
         OneDrivePinLockScreen(
             expectedPin = state.settings.journalPinCode,
             isEnglish = state.isEnglish,
@@ -1318,7 +1572,26 @@ private fun DaySpaceUnlockedContent(
                 val title = content.lines().firstOrNull()?.take(40).orEmpty().ifBlank { "Ghi chú từ Go" }
                 viewModel.saveNote(NoteEntity(title = title, content = content))
             },
-            onClearChat = { viewModel.clearGoChat() }
+            onClearChat = { viewModel.clearGoChat() },
+            dynamicPrompts = dynamicGoPrompts
+        )
+    }
+
+    if (allowDialogs && showFlowEntryDialog) {
+        FlowEntryDialog(
+            initialTitle = flowEntryInitialTitle,
+            initialMinutes = flowEntryInitialMinutes,
+            isEnglish = state.isEnglish,
+            onStartSession = { sessionTitle, minutes ->
+                showFlowEntryDialog = false
+                val targetTask = flowEntryTask ?: TaskEntity(title = sessionTitle)
+                viewModel.startFocusSession(
+                    task = targetTask.copy(title = sessionTitle),
+                    durationMinutes = minutes,
+                    isStopwatch = false
+                )
+            },
+            onDismiss = { showFlowEntryDialog = false }
         )
     }
 

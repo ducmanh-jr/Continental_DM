@@ -59,12 +59,14 @@ import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarOutline
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.TaskAlt
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -149,10 +151,13 @@ import com.dayspace.app.ui.components.bouncyPress
 import com.dayspace.app.ui.components.decodeFeedMediaPaths
 import com.dayspace.app.ui.components.encodeFeedMediaPaths
 import com.dayspace.app.ui.theme.DaySpaceTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.DayOfWeek
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import kotlin.math.max
 
@@ -178,7 +183,9 @@ fun OneDriveCreateFabSheet(
     onImportMultipleImages: (List<Uri>, Long?) -> Unit = { _, _ -> },
     onImportFolderAsBoard: (Uri) -> Unit = {},
     onImportCroppedRawImage: suspend (Uri, ImageCropSpec?) -> String? = { uri, _ -> onImportRawImage(uri) },
-    onCropSavedRawImage: suspend (String, ImageCropSpec) -> String? = { _, _ -> null }
+    onCropSavedRawImage: suspend (String, ImageCropSpec) -> String? = { _, _ -> null },
+    onOpenEveningClosure: () -> Unit = {},
+    onStartQuickFocus: () -> Unit = {}
 ) {
     val initialDialog = remember(state.selectedTab, state.openFolder, state.activeHomePage, state.customSpaces) {
         if (state.selectedTab == MainTab.HOME && state.activeHomePage > 1) {
@@ -402,6 +409,109 @@ fun OneDriveCreateFabSheet(
                         ) { activeDialog = CreateActionType.EXPENSE }
                     }
                     else -> {
+                        val isEveningWindow = remember { LocalTime.now().hour >= 18 }
+                        val heroActions = if (isEveningWindow) {
+                            listOf(
+                                Triple(
+                                    Icons.Filled.NightsStay,
+                                    if (isEn) "Close Day 60s" else "Khép ngày 60s"
+                                ) {
+                                    onDismiss()
+                                    onOpenEveningClosure()
+                                },
+                                Triple(
+                                    Icons.Filled.Book,
+                                    if (isEn) "Write Journal" else "Viết nhật ký"
+                                ) {
+                                    onDismiss()
+                                    onOpenJournalToday()
+                                },
+                                Triple(
+                                    Icons.Filled.AttachMoney,
+                                    if (isEn) "Expense" else "Thu / Chi"
+                                ) {
+                                    activeDialog = CreateActionType.EXPENSE
+                                }
+                            )
+                        } else {
+                            listOf(
+                                Triple(
+                                    Icons.Filled.TaskAlt,
+                                    if (isEn) "New Task" else "Việc mới"
+                                ) {
+                                    activeDialog = CreateActionType.TASK
+                                },
+                                Triple(
+                                    Icons.Filled.Flag,
+                                    if (isEn) "New Goal" else "Mục tiêu"
+                                ) {
+                                    activeDialog = CreateActionType.GOAL
+                                },
+                                Triple(
+                                    Icons.Filled.Timer,
+                                    if (isEn) "Deep Focus" else "Tập trung"
+                                ) {
+                                    onDismiss()
+                                    onStartQuickFocus()
+                                }
+                            )
+                        }
+                        Text(
+                            text = if (isEn) "Suggested right now" else "Gợi ý nhanh lúc này",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            heroActions.forEach { (icon, label, action) ->
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.50f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .border(
+                                            0.8.dp,
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                                            RoundedCornerShape(16.dp)
+                                        )
+                                        .clip(RoundedCornerShape(16.dp))
+                                        .clickable(onClick = action)
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = DaySpaceTheme.colors.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Text(
+                            text = if (isEn) "All options" else "Tất cả lựa chọn",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DaySpaceTheme.colors.textSecondary,
+                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 2.dp)
+                        )
                         CreatePickerRow(
                             icon = Icons.Filled.EditNote,
                             title = if (isEn) "New Post" else "Đăng tin mới",
@@ -844,7 +954,9 @@ private fun ComposerAvatarRow(
         .mapNotNull { it.firstOrNull()?.takeIf { ch -> ch.isLetterOrDigit() }?.uppercaseChar() }
         .joinToString("")
         .ifBlank { "CD" }
-    val hasAvatar = avatarPath.isNotBlank() && File(avatarPath).exists()
+    val hasAvatar = remember(avatarPath) {
+        avatarPath.isNotBlank() && File(avatarPath).exists()
+    }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -945,10 +1057,13 @@ fun FeedPostComposerDialog(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            }.getOrNull()?.let { mdText ->
-                if (mdText.isNotBlank()) {
+            scope.launch {
+                val mdText = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    }.getOrNull()
+                }
+                if (!mdText.isNullOrBlank()) {
                     content = if (content.isBlank()) mdText else "$content\n\n$mdText"
                 }
             }

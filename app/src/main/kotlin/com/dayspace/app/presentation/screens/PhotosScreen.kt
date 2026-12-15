@@ -89,6 +89,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import com.dayspace.app.data.database.CollectionEntity
 import com.dayspace.app.data.database.CollectionImageEntity
+import com.dayspace.app.domain.model.EngagementEngine
 import com.dayspace.app.presentation.DaySpaceUiState
 import com.dayspace.app.presentation.screens.photos.BoardDetailView
 import com.dayspace.app.presentation.screens.photos.BoardsGridView
@@ -101,6 +102,7 @@ import com.dayspace.app.presentation.screens.photos.shareImageFile
 import com.dayspace.app.presentation.screens.photos.withToggledBoard
 import com.dayspace.app.ui.components.AnimatedCounterText
 import com.dayspace.app.ui.components.LocalReduceMotion
+import com.dayspace.app.ui.components.MemoryFlashbackBanner
 import com.dayspace.app.ui.components.bouncyPress
 import com.dayspace.app.ui.theme.DaySpaceTheme
 import dev.chrisbanes.haze.HazeStyle
@@ -602,6 +604,18 @@ fun PhotosScreen(
                             }
                         }
                     } else {
+                        if (selectedSubTab == 0 && !isSelectionMode && selectedTag == null && timeFilter == PhotoTimeFilter.ALL) {
+                            val flashback = remember(state.collectionImages) {
+                                EngagementEngine.pickMemoryFlashback(state.collectionImages)
+                            }
+                            if (flashback != null) {
+                                MemoryFlashbackBanner(
+                                    flashback = flashback,
+                                    isEnglish = isEn,
+                                    onClick = { activePinId = flashback.image.id }
+                                )
+                            }
+                        }
                         val gridGap = if (gridColumns >= 3) 4.dp else 6.dp
                         val cardCorner = when (gridColumns) {
                             4 -> 8

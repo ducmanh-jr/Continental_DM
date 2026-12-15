@@ -25,6 +25,7 @@ import com.dayspace.app.data.storage.GoProfileStorage
 import com.dayspace.app.data.storage.ImageCropSpec
 import com.dayspace.app.data.storage.NotebookBookData
 import com.dayspace.app.data.storage.NotebookStorage
+import com.dayspace.app.data.storage.PinSecurityHelper
 import com.dayspace.app.data.update.AppUpdateInfo
 import com.dayspace.app.data.update.AppUpdateManager
 import com.dayspace.app.data.update.UpdateCheckResult
@@ -48,6 +49,7 @@ import com.dayspace.app.domain.model.NotebookImageAttachment
 import com.dayspace.app.domain.model.NotebookKind
 import com.dayspace.app.domain.model.TaskStatus
 import com.dayspace.app.domain.model.UtilityFolderType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,15 +57,15 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 internal fun normalizePinInput(raw: String): String = raw.filter { it.isDigit() }.take(6)
 
-internal fun isValidSavedPin(pin: String): Boolean = pin.length == 6 && pin.all { it.isDigit() }
+internal fun isValidSavedPin(pin: String): Boolean = PinSecurityHelper.isConfiguredPin(pin, 6)
 
 sealed interface JournalEditorTarget {
     val dateKey: String
@@ -144,7 +146,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private val _searchQuery = MutableStateFlow("")
     private val _goChatMessages = MutableStateFlow<List<GoChatMessage>>(emptyList())
     val goChatMessages: StateFlow<List<GoChatMessage>> = _goChatMessages.asStateFlow()
-    private val _goProfile = MutableStateFlow(GoProfileStorage.load(application))
+    private val _goProfile = MutableStateFlow(GoUserProfile())
     val goProfile: StateFlow<GoUserProfile> = _goProfile.asStateFlow()
     private val _isSearchActive = MutableStateFlow(false)
     private val _isCreateSheetOpen = MutableStateFlow(false)
@@ -157,7 +159,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private val _updateDownloadState = MutableStateFlow<UpdateDownloadState>(UpdateDownloadState.Idle)
     private val _isUpdateDialogOpen = MutableStateFlow(false)
     val isUpdateDialogOpen: kotlinx.coroutines.flow.StateFlow<Boolean> = _isUpdateDialogOpen
-    private val _notebookData = MutableStateFlow(NotebookStorage.load(application))
+    private val _notebookData = MutableStateFlow(NotebookBookData())
     val notebookData: StateFlow<NotebookBookData> = _notebookData
     private val _activeNotebook = MutableStateFlow<NotebookKind?>(null)
     val activeNotebook: StateFlow<NotebookKind?> = _activeNotebook
@@ -183,6 +185,11 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     init {
         viewModelScope.launch {
             runCatching {
+                val loadedProfile = withContext(Dispatchers.IO) { GoProfileStorage.load(getApplication()) }
+                val loadedNotebook = withContext(Dispatchers.IO) { NotebookStorage.load(getApplication()) }
+                _goProfile.value = loadedProfile
+                _notebookData.value = loadedNotebook
+
                 val currentSettings = repo.getSettingsOnce()
                 val hasPin = isValidSavedPin(currentSettings.pinCode)
                 uiPrefs.edit().putBoolean("has_pin_lock", hasPin).apply()
@@ -194,15 +201,6 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
                 repo.completeExpiredDailyItems()
                 repo.seedHomeSpacesIfNeeded()
                 repo.cleanupOrphanedStorage()
-                if (!uiPrefs.getBoolean("notebook_v1_reset_done", false)) {
-                    runCatching {
-                        repo.journals.first().forEach { repo.deleteJournal(it) }
-                        repo.notes.first()
-                            .filter { it.noteType == "NOTE" }
-                            .forEach { repo.deleteNotePermanently(it) }
-                    }
-                    uiPrefs.edit().putBoolean("notebook_v1_reset_done", true).apply()
-                }
                 _storageBytes.value = repo.getImageStorageBytes()
             }.onFailure {
                 _isSettingsLoaded.value = true
@@ -365,7 +363,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         _hiddenHomeFeedKeys.value = updated
         // Pass a fresh copy because Android SharedPreferences mutates/caches returned StringSet instances.
         uiPrefs.edit().putStringSet("hidden_home_feed_keys", updated.toSet()).apply()
-        postFeedback("Đã xóa tin khỏi Trang chủ")
+        postFeedback("Đã xóa tin khỏi Trang chủ", "Removed card from Home")
     }
 
     fun openJournalForDate(dateKey: String?) {
@@ -399,6 +397,12 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
 
     fun unlockPin() {
         _isPinUnlocked.value = true
+    }
+
+    fun lockPinIfConfigured() {
+        if (isValidSavedPin(uiState.value.settings.pinCode)) {
+            _isPinUnlocked.value = false
+        }
     }
 
     fun setIncomingSharePayload(payload: IncomingSharePayload?) {
@@ -478,7 +482,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             }
         }
         _notebookData.value = updated
-        NotebookStorage.save(getApplication(), updated)
+        viewModelScope.launch(Dispatchers.IO) {
+            NotebookStorage.save(getApplication(), updated)
+        }
     }
 
     fun startNewNotebookPage(kind: NotebookKind) {
@@ -488,7 +494,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             NotebookKind.NOTE -> if (cur.noteEntries.isEmpty()) cur else cur.copy(noteTrailingBlankPage = true)
         }
         _notebookData.value = updated
-        NotebookStorage.save(getApplication(), updated)
+        viewModelScope.launch(Dispatchers.IO) {
+            NotebookStorage.save(getApplication(), updated)
+        }
     }
 
     fun deleteNotebookEntry(kind: NotebookKind, entryId: Long) {
@@ -516,7 +524,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             }
         }
         _notebookData.value = updated
-        NotebookStorage.save(getApplication(), updated)
+        viewModelScope.launch(Dispatchers.IO) {
+            NotebookStorage.save(getApplication(), updated)
+        }
     }
 
     fun updateNotebookEntry(kind: NotebookKind, entryId: Long, title: String, body: String) {
@@ -537,7 +547,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             )
         }
         _notebookData.value = updated
-        NotebookStorage.save(getApplication(), updated)
+        viewModelScope.launch(Dispatchers.IO) {
+            NotebookStorage.save(getApplication(), updated)
+        }
     }
 
     fun saveNotebookImage(kind: NotebookKind, image: NotebookImageAttachment) {
@@ -563,7 +575,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             }
         }
         _notebookData.value = updated
-        NotebookStorage.save(getApplication(), updated)
+        viewModelScope.launch(Dispatchers.IO) {
+            NotebookStorage.save(getApplication(), updated)
+        }
     }
 
     fun deleteNotebookImage(kind: NotebookKind, imageId: Long) {
@@ -577,9 +591,12 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             NotebookKind.NOTE -> cur.copy(noteImages = cur.noteImages.filterNot { it.id == imageId })
         }
         _notebookData.value = updated
-        NotebookStorage.save(getApplication(), updated)
-        target?.imagePath?.let { path ->
-            runCatching { java.io.File(path).delete() }
+        viewModelScope.launch(Dispatchers.IO) {
+            NotebookStorage.save(getApplication(), updated)
+            target?.imagePath?.let { path ->
+                runCatching { java.io.File(path).delete() }
+            }
+            _storageBytes.value = repo.getImageStorageBytes()
         }
     }
 
@@ -600,7 +617,10 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         _customSpaces.value = updated
         uiPrefs.edit().putString("custom_home_spaces_json", CustomHomeSpaceCodec.encode(updated)).apply()
         setActiveHomePage(nextId)
-        postFeedback("Đã tạo trang '$name' (vẽ ${letter.letter} để mở)")
+        postFeedback(
+            "Đã tạo trang '$name' (vẽ ${letter.letter} để mở)",
+            "Created page '$name' (draw ${letter.letter} to open)"
+        )
     }
 
     fun deleteCustomHomeSpace(spaceId: Int) {
@@ -610,7 +630,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         if (_activeHomePage.value == spaceId) {
             _activeHomePage.value = 1
         }
-        postFeedback("Đã xóa trang tùy chỉnh")
+        postFeedback("Đã xóa trang tùy chỉnh", "Deleted custom page")
     }
 
     fun startFocusSession(task: TaskEntity?, durationMinutes: Int = 25, isStopwatch: Boolean = false) {
@@ -660,10 +680,16 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         if (saveProgress && loggedMinutes > 0 && current.taskId != null) {
             viewModelScope.launch {
                 repo.addTaskFocusMinutes(current.taskId, loggedMinutes)
-                postFeedback("Đã lưu ${loggedMinutes} phút Deep Work cho \"${current.taskTitle}\"")
+                postFeedback(
+                    "Đã lưu ${loggedMinutes} phút Deep Work cho \"${current.taskTitle}\"",
+                    "Saved $loggedMinutes min of Deep Work for \"${current.taskTitle}\""
+                )
             }
         } else if (saveProgress && loggedMinutes > 0) {
-            postFeedback("Đã hoàn thành phiên Deep Work (${loggedMinutes} phút)")
+            postFeedback(
+                "Đã hoàn thành phiên Deep Work (${loggedMinutes} phút)",
+                "Completed Deep Work session ($loggedMinutes min)"
+            )
         }
     }
 
@@ -688,7 +714,10 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
                         minutes = completedMinutes
                     )
                     triggerCelebration()
-                    postFeedback("Hoàn thành phiên Deep Work ($completedMinutes phút)!")
+                    postFeedback(
+                        "Hoàn thành phiên Deep Work ($completedMinutes phút)!",
+                        "Deep Work session completed ($completedMinutes min)!"
+                    )
                     break
                 } else {
                     _focusSession.value = current.copy(elapsedSeconds = totalElapsed)
@@ -721,10 +750,13 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
                     startSilentUpdateDownload(result.info, autoPromptInstall = false)
                 }
                 UpdateCheckResult.UpToDate -> {
-                    if (manual) postFeedback("Bạn đang dùng phiên bản mới nhất")
+                    if (manual) postFeedback("Bạn đang dùng phiên bản mới nhất", "You are using the latest version")
                 }
                 UpdateCheckResult.Failed -> {
-                    if (manual) postFeedback("Không thể kiểm tra cập nhật. Hãy kiểm tra kết nối mạng.")
+                    if (manual) postFeedback(
+                        "Không thể kiểm tra cập nhật. Hãy kiểm tra kết nối mạng.",
+                        "Unable to check for updates. Please check your internet connection."
+                    )
                 }
             }
         }
@@ -742,16 +774,23 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             AppUpdateManager.downloadApk(
                 context = getApplication(),
                 apkUrl = update.apkUrl,
+                expectedSha256 = update.sha256,
                 onProgress = { pct -> _updateDownloadState.value = UpdateDownloadState.Downloading(pct) }
             ).onSuccess { apkFile ->
                 _updateDownloadState.value = UpdateDownloadState.ReadyToInstall(apkFile)
                 if (autoPromptInstall) {
                     val launched = AppUpdateManager.installApk(getApplication(), apkFile)
                     if (!launched) {
-                        postFeedback("Vui lòng bật quyền cài đặt ứng dụng từ nguồn này rồi nhấn Cài đặt")
+                        postFeedback(
+                            "Vui lòng bật quyền cài đặt ứng dụng từ nguồn này rồi nhấn Cài đặt",
+                            "Please allow app installation from this source and tap Install"
+                        )
                     }
                 } else {
-                    postFeedback("Đã tải xong bản mới v${update.versionName}! Chạm chuông thông báo để cài đặt.")
+                    postFeedback(
+                        "Đã tải xong bản mới v${update.versionName}! Chạm chuông thông báo để cài đặt.",
+                        "Downloaded v${update.versionName}! Tap the notification bell to install."
+                    )
                 }
             }.onFailure { err ->
                 _updateDownloadState.value = UpdateDownloadState.Error(err.message ?: "Tải xuống thất bại")
@@ -766,7 +805,10 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         if (currentDownload is UpdateDownloadState.ReadyToInstall) {
             val launched = AppUpdateManager.installApk(getApplication(), currentDownload.apkFile)
             if (!launched) {
-                postFeedback("Vui lòng bật quyền cài đặt ứng dụng từ nguồn này rồi nhấn Cài đặt lại")
+                postFeedback(
+                    "Vui lòng bật quyền cài đặt ứng dụng từ nguồn này rồi nhấn Cài đặt lại",
+                    "Please allow app installation from this source and tap Install again"
+                )
             }
             return
         }
@@ -777,11 +819,15 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         _feedbackMessage.value = msg
     }
 
+    private fun postFeedback(vi: String, en: String) {
+        _feedbackMessage.value = if (uiState.value.isEnglish) en else vi
+    }
+
     // Tasks
     fun saveTask(task: TaskEntity) {
         viewModelScope.launch {
             repo.upsertTask(task)
-            postFeedback("Đã lưu công việc")
+            postFeedback("Đã lưu công việc", "Task saved")
         }
     }
 
@@ -808,7 +854,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun deleteTask(task: TaskEntity) {
         viewModelScope.launch {
             repo.deleteTask(task)
-            postFeedback("Đã xóa công việc")
+            postFeedback("Đã xóa công việc", "Task deleted")
         }
     }
 
@@ -821,7 +867,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
                 _activeJournalTarget.value = JournalEditorTarget.Existing(savedId, journal.dateKey)
             }
         }
-        if (showToast) postFeedback("Đã lưu nhật ký ngày ${journal.dateKey}")
+        if (showToast) postFeedback("Đã lưu nhật ký ngày ${journal.dateKey}", "Saved journal for ${journal.dateKey}")
         return savedId
     }
 
@@ -839,7 +885,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             if (current is JournalEditorTarget.Existing && current.journalId == journal.id) {
                 _activeJournalTarget.value = JournalEditorTarget.NewForDate(journal.dateKey)
             }
-            postFeedback("Đã xóa nhật ký ngày ${journal.dateKey}")
+            postFeedback("Đã xóa nhật ký ngày ${journal.dateKey}", "Deleted journal for ${journal.dateKey}")
         }
     }
 
@@ -854,12 +900,21 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             }
             repo.upsertFeedPost(targetPost)
             _storageBytes.value = repo.getImageStorageBytes()
-            val pageLabel = when (targetPost.spaceId) {
+            val pageLabelVi = when (targetPost.spaceId) {
                 2 -> "Trang chủ 2"
                 3 -> "Trang chủ 3"
                 else -> "Trang chủ"
             }
-            postFeedback(if (isNew) "Đã đăng tin lên $pageLabel" else "Đã cập nhật bài đăng")
+            val pageLabelEn = when (targetPost.spaceId) {
+                2 -> "Home 2"
+                3 -> "Home 3"
+                else -> "Home"
+            }
+            if (isNew) {
+                postFeedback("Đã đăng tin lên $pageLabelVi", "Posted to $pageLabelEn")
+            } else {
+                postFeedback("Đã cập nhật bài đăng", "Post updated")
+            }
         }
     }
 
@@ -867,7 +922,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repo.deleteFeedPost(post)
             _storageBytes.value = repo.getImageStorageBytes()
-            postFeedback("Đã xóa bài đăng")
+            postFeedback("Đã xóa bài đăng", "Post deleted")
         }
     }
 
@@ -881,14 +936,14 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             if (isNowDone && !wasDone) {
                 triggerCelebration()
             }
-            postFeedback("Đã lưu mục tiêu")
+            postFeedback("Đã lưu mục tiêu", "Goal saved")
         }
     }
 
     fun deleteGoal(goal: GoalEntity) {
         viewModelScope.launch {
             repo.deleteGoal(goal)
-            postFeedback("Đã xóa mục tiêu")
+            postFeedback("Đã xóa mục tiêu", "Goal deleted")
         }
     }
 
@@ -896,14 +951,14 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun saveHabit(habit: HabitEntity) {
         viewModelScope.launch {
             repo.upsertHabit(habit)
-            postFeedback("Đã lưu thói quen")
+            postFeedback("Đã lưu thói quen", "Habit saved")
         }
     }
 
     fun deleteHabit(habit: HabitEntity) {
         viewModelScope.launch {
             repo.deleteHabit(habit)
-            postFeedback("Đã xóa thói quen")
+            postFeedback("Đã xóa thói quen", "Habit deleted")
         }
     }
 
@@ -929,14 +984,14 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun saveEvent(event: CalendarEventEntity) {
         viewModelScope.launch {
             repo.upsertEvent(event)
-            postFeedback("Đã lưu sự kiện")
+            postFeedback("Đã lưu sự kiện", "Event saved")
         }
     }
 
     fun deleteEvent(event: CalendarEventEntity) {
         viewModelScope.launch {
             repo.deleteEvent(event)
-            postFeedback("Đã xóa sự kiện")
+            postFeedback("Đã xóa sự kiện", "Event deleted")
         }
     }
 
@@ -944,14 +999,15 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun saveCollection(collection: CollectionEntity) {
         viewModelScope.launch {
             repo.upsertCollection(collection)
-            postFeedback("Đã lưu bộ sưu tập")
+            postFeedback("Đã lưu bộ sưu tập", "Collection saved")
         }
     }
 
     fun deleteCollection(collection: CollectionEntity) {
         viewModelScope.launch {
             repo.deleteCollection(collection)
-            postFeedback("Đã xóa bộ sưu tập")
+            _storageBytes.value = repo.getImageStorageBytes()
+            postFeedback("Đã xóa bộ sưu tập", "Collection deleted")
         }
     }
 
@@ -967,9 +1023,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             val id = repo.importCollectionImage(uri, title, description, tags, collectionId, cropSpec = cropSpec)
             _storageBytes.value = repo.getImageStorageBytes()
             if (id != null) {
-                postFeedback("Đã thêm ảnh vào Bộ sưu tập")
+                postFeedback("Đã thêm ảnh vào Bộ sưu tập", "Photo added to Gallery")
             } else {
-                postFeedback("Không thể đọc tệp ảnh")
+                postFeedback("Không thể đọc tệp ảnh", "Unable to read image file")
             }
         }
     }
@@ -983,10 +1039,11 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
                 if (id != null) imported++
             }
             _storageBytes.value = repo.getImageStorageBytes()
-            postFeedback(
-                if (imported > 0) "Đã thêm $imported ảnh vào Bộ sưu tập"
-                else "Không thể đọc các tệp ảnh đã chọn"
-            )
+            if (imported > 0) {
+                postFeedback("Đã thêm $imported ảnh vào Bộ sưu tập", "Added $imported photos to Gallery")
+            } else {
+                postFeedback("Không thể đọc các tệp ảnh đã chọn", "Unable to read selected image files")
+            }
         }
     }
 
@@ -1016,7 +1073,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
                 .onFailure {
-                    postFeedback("Không thể đọc thư mục đã chọn")
+                    postFeedback("Không thể đọc thư mục đã chọn", "Unable to read selected folder")
                 }
         }
     }
@@ -1024,17 +1081,24 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun confirmImportMergedFolder(treeUri: Uri) {
         _pendingFolderInspection.value = null
         viewModelScope.launch {
-            postFeedback("Đang nhập ảnh từ thư mục...")
+            postFeedback("Đang nhập ảnh từ thư mục...", "Importing photos from folder...")
             runCatching { repo.importFolderAsBoard(treeUri) }
                 .onSuccess { (folderName, count) ->
                     _storageBytes.value = repo.getImageStorageBytes()
-                    postFeedback(
-                        if (count > 0) "Đã tạo Bảng \"$folderName\" với $count ảnh"
-                        else "Không tìm thấy ảnh nào trong thư mục \"$folderName\""
-                    )
+                    if (count > 0) {
+                        postFeedback(
+                            "Đã tạo Bảng \"$folderName\" với $count ảnh",
+                            "Created board \"$folderName\" with $count photos"
+                        )
+                    } else {
+                        postFeedback(
+                            "Không tìm thấy ảnh nào trong thư mục \"$folderName\"",
+                            "No photos found in \"$folderName\""
+                        )
+                    }
                 }
                 .onFailure {
-                    postFeedback("Không thể đọc thư mục đã chọn")
+                    postFeedback("Không thể đọc thư mục đã chọn", "Unable to read selected folder")
                 }
         }
     }
@@ -1046,17 +1110,24 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         _pendingFolderInspection.value = null
         if (selected.isEmpty()) return
         viewModelScope.launch {
-            postFeedback("Đang nhập ${selected.size} thư mục...")
+            postFeedback("Đang nhập ${selected.size} thư mục...", "Importing ${selected.size} folders...")
             runCatching { repo.importSelectedSubfolders(treeUri, selected) }
                 .onSuccess { (boards, count) ->
                     _storageBytes.value = repo.getImageStorageBytes()
-                    postFeedback(
-                        if (count > 0) "Đã tạo $boards Bảng với tổng cộng $count ảnh"
-                        else "Không tìm thấy ảnh nào trong các thư mục đã chọn"
-                    )
+                    if (count > 0) {
+                        postFeedback(
+                            "Đã tạo $boards Bảng với tổng cộng $count ảnh",
+                            "Created $boards boards with $count photos"
+                        )
+                    } else {
+                        postFeedback(
+                            "Không tìm thấy ảnh nào trong các thư mục đã chọn",
+                            "No photos found in selected folders"
+                        )
+                    }
                 }
                 .onFailure {
-                    postFeedback("Không thể nhập các thư mục đã chọn")
+                    postFeedback("Không thể nhập các thư mục đã chọn", "Unable to import selected folders")
                 }
         }
     }
@@ -1077,7 +1148,11 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val path = repo.updateAvatarFromUri(uri)
             _storageBytes.value = repo.getImageStorageBytes()
-            postFeedback(if (path != null) "Đã cập nhật ảnh đại diện" else "Không thể đọc ảnh đại diện")
+            if (path != null) {
+                postFeedback("Đã cập nhật ảnh đại diện", "Profile photo updated")
+            } else {
+                postFeedback("Không thể đọc ảnh đại diện", "Unable to read profile photo")
+            }
         }
     }
 
@@ -1085,7 +1160,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repo.clearAvatar()
             _storageBytes.value = repo.getImageStorageBytes()
-            postFeedback("Đã gỡ ảnh đại diện")
+            postFeedback("Đã gỡ ảnh đại diện", "Profile photo removed")
         }
     }
 
@@ -1099,7 +1174,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repo.deleteCollectionImage(image)
             _storageBytes.value = repo.getImageStorageBytes()
-            postFeedback("Đã xóa ảnh")
+            postFeedback("Đã xóa ảnh", "Photo deleted")
         }
     }
 
@@ -1107,28 +1182,28 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun saveNote(note: NoteEntity) {
         viewModelScope.launch {
             repo.upsertNote(note)
-            postFeedback("Đã lưu ghi chú")
+            postFeedback("Đã lưu ghi chú", "Note saved")
         }
     }
 
     fun moveNoteToTrash(note: NoteEntity) {
         viewModelScope.launch {
             repo.moveNoteToTrash(note)
-            postFeedback("Đã chuyển vào Thùng rác")
+            postFeedback("Đã chuyển vào Thùng rác", "Moved to Trash")
         }
     }
 
     fun restoreNote(note: NoteEntity) {
         viewModelScope.launch {
             repo.restoreNote(note)
-            postFeedback("Đã khôi phục")
+            postFeedback("Đã khôi phục", "Restored")
         }
     }
 
     fun deleteNotePermanently(note: NoteEntity) {
         viewModelScope.launch {
             repo.deleteNotePermanently(note)
-            postFeedback("Đã xóa vĩnh viễn")
+            postFeedback("Đã xóa vĩnh viễn", "Permanently deleted")
         }
     }
 
@@ -1136,14 +1211,14 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun saveExpense(expense: ExpenseEntity) {
         viewModelScope.launch {
             repo.upsertExpense(expense)
-            postFeedback("Đã lưu khoản thu/chi")
+            postFeedback("Đã lưu khoản thu/chi", "Transaction saved")
         }
     }
 
     fun deleteExpense(expense: ExpenseEntity) {
         viewModelScope.launch {
             repo.deleteExpense(expense)
-            postFeedback("Đã xóa giao dịch")
+            postFeedback("Đã xóa giao dịch", "Transaction deleted")
         }
     }
 
@@ -1160,17 +1235,22 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
 
     fun updatePinCode(rawPin: String) {
         val normalized = normalizePinInput(rawPin)
-        if (normalized.isNotEmpty() && !isValidSavedPin(normalized)) return
+        if (normalized.isNotEmpty() && normalized.length != 6) return
         _isPinUnlocked.value = true
         viewModelScope.launch {
+            val storedValue = if (normalized.isEmpty()) {
+                ""
+            } else {
+                withContext(Dispatchers.Default) { PinSecurityHelper.hashPin(normalized) }
+            }
             val current = repo.getSettingsOnce()
-            val updated = current.copy(pinCode = normalized)
+            val updated = current.copy(pinCode = storedValue)
             repo.updateSettings(updated)
-            uiPrefs.edit().putBoolean("has_pin_lock", isValidSavedPin(normalized)).apply()
+            uiPrefs.edit().putBoolean("has_pin_lock", isValidSavedPin(storedValue)).apply()
             val isEn = current.language == AppLanguage.EN.code
             postFeedback(
                 when {
-                    isValidSavedPin(normalized) -> if (isEn) "Security PIN saved" else "Đã bật khóa mật khẩu 6 số"
+                    isValidSavedPin(storedValue) -> if (isEn) "Security PIN saved" else "Đã bật khóa mật khẩu 6 số"
                     else -> if (isEn) "Security PIN removed" else "Đã hủy đặt mật khẩu"
                 }
             )
@@ -1194,7 +1274,9 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
 
     fun updateGoProfile(profile: GoUserProfile) {
         _goProfile.value = profile
-        GoProfileStorage.save(getApplication(), profile)
+        viewModelScope.launch(Dispatchers.IO) {
+            GoProfileStorage.save(getApplication(), profile)
+        }
         _goChatMessages.value = listOf(GoAiEngine.buildGreeting(buildGoSnapshot()))
     }
 
@@ -1315,13 +1397,18 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         val normalized = rawPin.filter { it.isDigit() }.take(4)
         if (normalized.isNotEmpty() && normalized.length != 4) return
         viewModelScope.launch {
+            val storedValue = if (normalized.isEmpty()) {
+                ""
+            } else {
+                withContext(Dispatchers.Default) { PinSecurityHelper.hashPin(normalized) }
+            }
             val current = repo.getSettingsOnce()
-            val updated = current.copy(journalPinCode = normalized)
+            val updated = current.copy(journalPinCode = storedValue)
             repo.updateSettings(updated)
             val isEn = current.language == AppLanguage.EN.code
             postFeedback(
                 when {
-                    normalized.length == 4 -> if (isEn) "Journal 4-digit PIN saved" else "Đã đặt mật khẩu Nhật ký 4 số"
+                    PinSecurityHelper.isConfiguredPin(storedValue, 4) -> if (isEn) "Journal 4-digit PIN saved" else "Đã đặt mật khẩu Nhật ký 4 số"
                     else -> if (isEn) "Journal PIN removed" else "Đã hủy mật khẩu Nhật ký"
                 }
             )
@@ -1339,7 +1426,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun seedStarterData() {
         viewModelScope.launch {
             repo.seedStarterDataIfRequested()
-            postFeedback("Đã tạo dữ liệu mẫu khởi đầu")
+            postFeedback("Đã tạo dữ liệu mẫu khởi đầu", "Starter data created")
         }
     }
 
@@ -1348,29 +1435,51 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun exportFullBackupToZip(destUri: Uri) {
         viewModelScope.launch {
             val ok = repo.exportFullBackupToZip(destUri)
-            postFeedback(if (ok) "Đã xuất bản sao lưu .zip (gồm dữ liệu & ảnh)" else "Không thể xuất tệp sao lưu")
+            if (ok) {
+                postFeedback("Đã xuất bản sao lưu .zip (gồm dữ liệu & ảnh)", "Exported .zip backup (data & photos)")
+            } else {
+                postFeedback("Không thể xuất tệp sao lưu", "Failed to export backup file")
+            }
         }
     }
 
     fun exportMarkdownVaultToZip(destUri: Uri) {
         viewModelScope.launch {
             val count = repo.exportMarkdownVaultToZip(destUri)
-            postFeedback(
-                if (count > 0) "Đã xuất $count tệp Markdown (.md) vào kho lưu trữ .zip"
-                else "Không thể xuất Markdown Vault"
-            )
+            if (count > 0) {
+                postFeedback(
+                    "Đã xuất $count tệp Markdown (.md) vào kho lưu trữ .zip",
+                    "Exported $count Markdown (.md) files into .zip archive"
+                )
+            } else {
+                postFeedback("Không thể xuất Markdown Vault", "Failed to export Markdown Vault")
+            }
         }
+    }
+
+    private suspend fun reloadAuxStorageAfterRestore() {
+        val loadedNotebook = withContext(Dispatchers.IO) { NotebookStorage.load(getApplication()) }
+        val loadedProfile = withContext(Dispatchers.IO) { GoProfileStorage.load(getApplication()) }
+        _notebookData.value = loadedNotebook
+        _goProfile.value = loadedProfile
+        _customSpaces.value = CustomHomeSpaceCodec.decode(uiPrefs.getString("custom_home_spaces_json", null))
+        _storageBytes.value = repo.getImageStorageBytes()
     }
 
     fun importFullBackupFromZip(sourceUri: Uri, replaceExisting: Boolean = true) {
         viewModelScope.launch {
             runCatching { repo.importFullBackupFromZip(sourceUri, replaceExisting) }
                 .onSuccess { count ->
-                    _storageBytes.value = repo.getImageStorageBytes()
+                    reloadAuxStorageAfterRestore()
                     uiPrefs.edit().putBoolean("has_pin_lock", isValidSavedPin(repo.getSettingsOnce().pinCode)).apply()
-                    postFeedback("Đã khôi phục $count mục và toàn bộ ảnh")
+                    postFeedback(
+                        "Đã khôi phục $count mục và toàn bộ ảnh",
+                        "Restored $count items and all photos"
+                    )
                 }
-                .onFailure { postFeedback("Tệp sao lưu .zip không hợp lệ") }
+                .onFailure {
+                    postFeedback("Tệp sao lưu .zip không hợp lệ", "Invalid .zip backup file")
+                }
         }
     }
 
@@ -1378,10 +1487,13 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             runCatching { repo.importBackupJson(json) }
                 .onSuccess { count ->
+                    reloadAuxStorageAfterRestore()
                     uiPrefs.edit().putBoolean("has_pin_lock", isValidSavedPin(repo.getSettingsOnce().pinCode)).apply()
-                    postFeedback("Đã khôi phục $count mục")
+                    postFeedback("Đã khôi phục $count mục", "Restored $count items")
                 }
-                .onFailure { postFeedback("Tệp sao lưu không hợp lệ") }
+                .onFailure {
+                    postFeedback("Tệp sao lưu không hợp lệ", "Invalid backup file")
+                }
         }
     }
 
@@ -1389,9 +1501,13 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             repo.clearAllPersonalData()
             _isPinUnlocked.value = true
-            uiPrefs.edit().putBoolean("has_pin_lock", false).apply()
+            _notebookData.value = NotebookBookData()
+            _goProfile.value = GoUserProfile()
+            _customSpaces.value = emptyList()
+            _hiddenHomeFeedKeys.value = emptySet()
+            _activeNotebook.value = null
             _storageBytes.value = 0L
-            postFeedback("Đã xóa toàn bộ dữ liệu cá nhân")
+            postFeedback("Đã xóa toàn bộ dữ liệu cá nhân", "All personal data cleared")
         }
     }
 

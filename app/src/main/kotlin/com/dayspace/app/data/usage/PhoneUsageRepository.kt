@@ -31,8 +31,14 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 object PhoneUsageRepository {
+    private const val WEEKLY_CACHE_TTL_MS = 45_000L
+    private val appLabelCache = ConcurrentHashMap<String, String>()
+    @Volatile private var cachedWeekly: WeeklyUsageSummary? = null
+    @Volatile private var cachedWeeklyAtMs: Long = 0L
+    @Volatile private var cachedWeeklyKey: String = ""
 
     fun hasUsageStatsPermission(context: Context): Boolean {
         val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
@@ -158,11 +164,18 @@ object PhoneUsageRepository {
 
     suspend fun loadWeeklyUsage(
         context: Context,
-        isEnglish: Boolean = false
+        isEnglish: Boolean = false,
+        forceRefresh: Boolean = false
     ): WeeklyUsageSummary = withContext(Dispatchers.IO) {
         val zoneId = ZoneId.systemDefault()
         val nowZoned = ZonedDateTime.now(zoneId)
         val logicalToday = if (nowZoned.hour < 6) nowZoned.toLocalDate().minusDays(1) else nowZoned.toLocalDate()
+        val cacheKey = "${logicalToday}_$isEnglish"
+        val nowMs = System.currentTimeMillis()
+        val existing = cachedWeekly
+        if (!forceRefresh && existing != null && cachedWeeklyKey == cacheKey && (nowMs - cachedWeeklyAtMs) < WEEKLY_CACHE_TTL_MS) {
+            return@withContext existing
+        }
         val locale = if (isEnglish) Locale.ENGLISH else Locale.forLanguageTag("vi-VN")
         val dateFmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM")
         val rawEntries = (29 downTo 0).map { offset ->
@@ -199,7 +212,11 @@ object PhoneUsageRepository {
         val firstActiveIdx = rawEntries.indexOfFirst { it.totalMillis > 0L || it.activeIntervals.isNotEmpty() }
         val minKeepStart = (rawEntries.size - 7).coerceAtLeast(0)
         val startIdx = if (firstActiveIdx >= 0) minOf(firstActiveIdx, minKeepStart) else minKeepStart
-        WeeklyUsageSummary(days = rawEntries.subList(startIdx, rawEntries.size))
+        WeeklyUsageSummary(days = rawEntries.subList(startIdx, rawEntries.size)).also { summary ->
+            cachedWeekly = summary
+            cachedWeeklyKey = cacheKey
+            cachedWeeklyAtMs = System.currentTimeMillis()
+        }
     }
 
     fun loadAppIconBitmap(context: Context, packageName: String): ImageBitmap? {
@@ -223,11 +240,13 @@ object PhoneUsageRepository {
     }
 
     private fun resolveAppLabel(pm: PackageManager, packageName: String): String {
-        return try {
-            val appInfo = pm.getApplicationInfo(packageName, 0)
-            pm.getApplicationLabel(appInfo).toString().ifBlank { packageName }
-        } catch (_: Exception) {
-            packageName.substringAfterLast('.')
+        return appLabelCache.getOrPut(packageName) {
+            try {
+                val appInfo = pm.getApplicationInfo(packageName, 0)
+                pm.getApplicationLabel(appInfo).toString().ifBlank { packageName }
+            } catch (_: Exception) {
+                packageName.substringAfterLast('.')
+            }
         }
     }
 }

@@ -111,6 +111,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import com.dayspace.app.domain.model.DailyMomentChip
 import com.dayspace.app.domain.model.NotebookEntry
 import com.dayspace.app.domain.model.NotebookImageAspect
 import com.dayspace.app.domain.model.NotebookImageAttachment
@@ -118,9 +119,12 @@ import com.dayspace.app.domain.model.NotebookKind
 import com.dayspace.app.domain.model.NotebookLineKind
 import com.dayspace.app.domain.model.NotebookPage
 import com.dayspace.app.domain.model.NotebookPaginator
+import com.dayspace.app.ui.components.TodayMomentsStrip
 import com.dayspace.app.ui.theme.DaySpaceTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -132,10 +136,12 @@ fun NotebookBookScreen(
     images: List<NotebookImageAttachment> = emptyList(),
     hasTrailingBlankPage: Boolean,
     isEnglish: Boolean,
+    todayMoments: List<DailyMomentChip> = emptyList(),
     onAddEntry: (title: String, body: String, insertAfterEntryId: Long?) -> Unit,
     onUpdateEntry: (entryId: Long, title: String, body: String) -> Unit = { _, _, _ -> },
     onNewPage: () -> Unit,
     onDeleteEntry: (Long) -> Unit,
+    onImportImage: (suspend (Uri) -> String?)? = null,
     onSaveImage: (NotebookImageAttachment) -> Unit = {},
     onDeleteImage: (Long) -> Unit = {},
     onBack: () -> Unit
@@ -227,21 +233,27 @@ fun NotebookBookScreen(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
-            val savedPath = copyNotebookImageToFiles(context, uri)
-            if (savedPath != null) {
-                val currentPageNum = (pagerState.currentPage + 1).coerceAtLeast(1)
-                editingImageDraft = NotebookImageAttachment(
-                    id = System.currentTimeMillis(),
-                    imagePath = savedPath,
-                    targetEntryId = entries.lastOrNull()?.id,
-                    pageNumber = currentPageNum,
-                    roundedCorners = true,
-                    aspectRatio = NotebookImageAspect.FREE,
-                    widthFraction = 0.48f,
-                    rotationDegrees = 0f,
-                    offsetXFraction = 0.55f,
-                    offsetYFraction = 0.52f
-                )
+            scope.launch {
+                val savedPath = if (onImportImage != null) {
+                    onImportImage(uri)
+                } else {
+                    withContext(Dispatchers.IO) { copyNotebookImageToFiles(context, uri) }
+                }
+                if (savedPath != null) {
+                    val currentPageNum = (pagerState.currentPage + 1).coerceAtLeast(1)
+                    editingImageDraft = NotebookImageAttachment(
+                        id = System.currentTimeMillis(),
+                        imagePath = savedPath,
+                        targetEntryId = entries.lastOrNull()?.id,
+                        pageNumber = currentPageNum,
+                        roundedCorners = true,
+                        aspectRatio = NotebookImageAspect.FREE,
+                        widthFraction = 0.48f,
+                        rotationDegrees = 0f,
+                        offsetXFraction = 0.55f,
+                        offsetYFraction = 0.52f
+                    )
+                }
             }
         }
     }
@@ -540,7 +552,13 @@ fun NotebookBookScreen(
                         scope.launch { pagerState.animateScrollToPage(targetIdx) }
                     }
                 },
-                onCancel = { editingImageDraft = null },
+                onCancel = {
+                    if (!isExisting) {
+                        val orphanPath = activeDraft.imagePath
+                        scope.launch(Dispatchers.IO) { runCatching { File(orphanPath).delete() } }
+                    }
+                    editingImageDraft = null
+                },
                 onDelete = if (isExisting) {
                     {
                         onDeleteImage(activeDraft.id)
@@ -608,6 +626,20 @@ fun NotebookBookScreen(
                     )
                 }
             }
+        }
+        if (todayMoments.isNotEmpty()) {
+            TodayMomentsStrip(
+                moments = todayMoments,
+                isEnglish = isEnglish,
+                onChipClick = { chip ->
+                    bodyInput = if (bodyInput.isBlank()) {
+                        chip.insertText
+                    } else {
+                        "${bodyInput.trimEnd()}\n${chip.insertText}"
+                    }
+                },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            )
         }
         // Floating Feed-Style Composer Bar (stays above IME keyboard)
         Surface(

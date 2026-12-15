@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -75,7 +76,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -111,16 +111,17 @@ fun GoAiChatSheet(
     onStartFocusMinutes: (title: String, minutes: Int) -> Unit = { _, _ -> },
     onNavigate: (GoNavigationTarget) -> Unit = {},
     onSaveReplyToNote: (String) -> Unit,
-    onClearChat: () -> Unit
+    onClearChat: () -> Unit,
+    dynamicPrompts: List<String> = emptyList()
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val listState = rememberLazyListState()
     var showProfileDialog by remember { mutableStateOf(false) }
-    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val accentIndigo = if (isDark) Color(0xFF8B85FF) else Color(0xFF635BFF)
-    val softLavender = if (isDark) Color(0xFF252340) else Color(0xFFF1EFFF)
-    val avatarBrush = remember(accentIndigo) {
-        Brush.linearGradient(listOf(accentIndigo, Color(0xFF06B6D4)))
+    val accentIndigo = MaterialTheme.colorScheme.primary
+    val secondaryAccent = MaterialTheme.colorScheme.tertiary
+    val softLavender = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+    val avatarBrush = remember(accentIndigo, secondaryAccent) {
+        Brush.linearGradient(listOf(accentIndigo, secondaryAccent))
     }
     val lastMessageId = messages.lastOrNull()?.id
 
@@ -162,7 +163,12 @@ fun GoAiChatSheet(
                             .background(avatarBrush),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                     Text(
                         text = "Go",
@@ -222,8 +228,38 @@ fun GoAiChatSheet(
                 }
             }
 
+            if (dynamicPrompts.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 14.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    dynamicPrompts.forEach { prompt ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = softLavender,
+                            modifier = Modifier
+                                .border(0.8.dp, accentIndigo.copy(alpha = 0.28f), RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onSendMessage(prompt) }
+                        ) {
+                            Text(
+                                text = prompt,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Medium,
+                                color = accentIndigo,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
             GoChatInputBar(
-                isDark = isDark,
                 accentIndigo = accentIndigo,
                 onSendMessage = onSendMessage
             )
@@ -256,8 +292,8 @@ private fun GoChatMessageItem(
     modifier: Modifier = Modifier
 ) {
     val reduceMotion = LocalReduceMotion.current
-    val baseColor = if (msg.isUser) Color.White else DaySpaceTheme.colors.textPrimary
-    val formattedText = remember(msg.id, msg.text, msg.isUser) {
+    val baseColor = if (msg.isUser) MaterialTheme.colorScheme.onPrimary else DaySpaceTheme.colors.textPrimary
+    val formattedText = remember(msg.id, msg.text, msg.isUser, baseColor) {
         formatSimpleMarkdown(msg.text, baseColor = baseColor)
     }
     val enterProgress = remember(msg.id) {
@@ -443,7 +479,6 @@ private fun GoChatMessageItem(
 
 @Composable
 private fun GoChatInputBar(
-    isDark: Boolean,
     accentIndigo: Color,
     onSendMessage: (String) -> Unit
 ) {
@@ -457,7 +492,7 @@ private fun GoChatInputBar(
     }
 
     Surface(
-        color = if (isDark) MaterialTheme.colorScheme.surfaceVariant else Color(0xFFF6F7FB),
+        color = MaterialTheme.colorScheme.surfaceVariant,
         shape = RoundedCornerShape(24.dp),
         modifier = Modifier
             .fillMaxWidth()
@@ -508,7 +543,7 @@ private fun GoChatInputBar(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.Send,
                         contentDescription = "Gửi",
-                        tint = Color.White,
+                        tint = if (canSend) MaterialTheme.colorScheme.onPrimary else accentIndigo,
                         modifier = Modifier.size(16.dp)
                     )
                 }

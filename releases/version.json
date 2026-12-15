@@ -1,6 +1,7 @@
 {
-  "versionCode": 128,
-  "versionName": "1.1.27",
+  "versionCode": 129,
+  "versionName": "1.1.28",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Continental_DM/main/releases/Vanguard_Aim-debug.apk",
-  "changelog": "• Chia rõ từng ô dòng trống trong Quyển vở Nhật ký, nhấn để sáng dịu và mở viết khi đủ tối thiểu 2 ô (1 ô ngày giờ + 1 ô nội dung)\n• Xử lý toàn diện các trường biên phân trang, tránh tách lẻ dòng ngày giờ ở cuối trang và hỗ trợ viết tiếp vào trang trước còn trống"
+  "sha256": "7dfa25bcb16e1f46b24e912e803efb5f41bb0469e9fa6cdad244a352944f4a9c",
+  "changelog": "• Trải nghiệm hành vi mới: Tiến độ Tự chủ (100% + Overdrive), Vòng Zeigarnik trên Top Bar, Nghi thức Khép ngày 60s, Tổng kết tuần Wrapped & Khiên bảo vệ Streak\n• Bổ sung Cổng vào Flow (10p/25p/50p + hít thở 6s), Ôn lại bài học cũ, Neo thói quen If–Then, Khởi đầu mới & nút chuyển hóa nhanh từ Thời lượng màn hình\n• Đồng bộ Go AI qua 4 theme kèm gợi ý theo ngữ cảnh, tách gợi ý Tạo nhanh theo giờ & nâng cấp bảo mật PIN PBKDF2 + kiểm tra SHA-256 khi cập nhật"
 }

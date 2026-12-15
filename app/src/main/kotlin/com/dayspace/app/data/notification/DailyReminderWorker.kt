@@ -22,6 +22,7 @@ import com.dayspace.app.data.database.AppSettingsEntity
 import com.dayspace.app.data.repository.DaySpaceRepository
 import com.dayspace.app.data.storage.GoProfileStorage
 import com.dayspace.app.data.usage.PhoneUsageRepository
+import com.dayspace.app.domain.model.AppLanguage
 import com.dayspace.app.domain.model.MotivationalQuote
 import com.dayspace.app.domain.model.MotivationalQuotes
 import java.time.LocalDate
@@ -71,6 +72,7 @@ class DailyReminderWorker(
             val repo = DaySpaceRepository(context)
             runCatching { repo.completeExpiredDailyItems() }
             val settings = repo.getSettingsOnce()
+            val isEn = settings.language == AppLanguage.EN.code
 
             if (type == TYPE_SLEEP_CHECK) {
                 checkAndNotifyWellnessAndSleep(context, settings)
@@ -107,10 +109,11 @@ class DailyReminderWorker(
                     val prompt = MotivationalQuotes.promptForHour(nowTime.hour, seed)
                     showReflectionNotification(
                         context = context,
-                        question = prompt.questionVi,
-                        hint = prompt.hintVi,
+                        question = if (isEn) prompt.questionEn else prompt.questionVi,
+                        hint = if (isEn) prompt.hintEn else prompt.hintVi,
                         soundMode = settings.inspirationSoundMode,
-                        notifId = rotatingId
+                        notifId = rotatingId,
+                        isEnglish = isEn
                     )
                 } else {
                     val home2Posts = runCatching {
@@ -124,22 +127,31 @@ class DailyReminderWorker(
                         val parts = picked.content.split("—")
                         MotivationalQuote(
                             text = parts.first().trim().trim('“', '”', '"'),
-                            author = parts.getOrNull(1)?.trim().orEmpty().ifBlank { "Trang hai" }
+                            author = parts.getOrNull(1)?.trim().orEmpty().ifBlank { if (isEn) "Page Two" else "Trang hai" }
                         )
                     } else {
                         MotivationalQuotes.quoteForSlot(LocalDate.now().dayOfYear, seed)
                     }
-                    val slotBadge = when (nowTime.hour) {
-                        in 5..11 -> "✨ Sáng · Cảm hứng"
-                        in 12..17 -> "✨ Chiều · Động lực"
-                        else -> "✨ Tối · Chiêm nghiệm"
+                    val slotBadge = if (isEn) {
+                        when (nowTime.hour) {
+                            in 5..11 -> "✨ Morning · Inspiration"
+                            in 12..17 -> "✨ Afternoon · Momentum"
+                            else -> "✨ Evening · Reflection"
+                        }
+                    } else {
+                        when (nowTime.hour) {
+                            in 5..11 -> "✨ Sáng · Cảm hứng"
+                            in 12..17 -> "✨ Chiều · Động lực"
+                            else -> "✨ Tối · Chiêm nghiệm"
+                        }
                     }
                     showQuoteNotification(
                         context = context,
                         quote = quote,
                         slotBadge = slotBadge,
                         soundMode = settings.inspirationSoundMode,
-                        notifId = rotatingId
+                        notifId = rotatingId,
+                        isEnglish = isEn
                     )
                 }
                 prefs.edit().putLong(KEY_LAST_INSP_DELIVERED_MS, nowMs).apply()
@@ -164,10 +176,18 @@ class DailyReminderWorker(
                 "Continental DM · %02d:%02d".format(settings.dailyReminderHour, settings.dailyReminderMinute)
             }
             val body = if (type == TYPE_MORNING) {
-                "Chào buổi sáng! Chạm để xem việc cần làm và kế hoạch hôm nay."
+                if (isEn) {
+                    "Good morning! Tap to review today's tasks and plan."
+                } else {
+                    "Chào buổi sáng! Chạm để xem việc cần làm và kế hoạch hôm nay."
+                }
             } else {
                 settings.dailyReminderText.ifBlank {
-                    "Hôm nay bạn đã làm được gì? Chạm để ghi lại nhật ký hôm nay."
+                    if (isEn) {
+                        "What did you accomplish today? Tap to write your daily journal."
+                    } else {
+                        "Hôm nay bạn đã làm được gì? Chạm để ghi lại nhật ký hôm nay."
+                    }
                 }
             }
 
@@ -185,6 +205,7 @@ class DailyReminderWorker(
             val prefs = context.getSharedPreferences(PREFS_NOTIF_STATE, Context.MODE_PRIVATE)
             val nowMs = System.currentTimeMillis()
             val nowTime = LocalTime.now()
+            val isEn = settings.language == AppLanguage.EN.code
             val userTitle = runCatching { GoProfileStorage.load(context).userTitle }.getOrDefault("").ifBlank { "cậu chủ" }
             val hasUsagePerm = PhoneUsageRepository.hasUsageStatsPermission(context)
             val usageSummary = if (hasUsagePerm) {
@@ -200,9 +221,17 @@ class DailyReminderWorker(
                 if ((isScreenOn || usedThisHour) && nowMs - lastSleepAlert >= 90 * 60_000L) {
                     val sent = showWellnessNotification(
                         context = context,
-                        title = "🌙 Sau ${nowTime.hour}h rồi mà $userTitle vẫn chưa ngủ sao?",
-                        body = "Khuya rồi đó $userTitle, cất điện thoại sang một bên để đôi mắt nghỉ ngơi và chợp mắt sớm kẻo mai mệt nhé.",
-                        subText = "Nhắc ngủ sớm · Go",
+                        title = if (isEn) {
+                            "🌙 Past ${nowTime.hour}:00 and still awake?"
+                        } else {
+                            "🌙 Sau ${nowTime.hour}h rồi mà $userTitle vẫn chưa ngủ sao?"
+                        },
+                        body = if (isEn) {
+                            "It is getting late. Put the phone aside so your eyes can rest and get quality sleep."
+                        } else {
+                            "Khuya rồi đó $userTitle, cất điện thoại sang một bên để đôi mắt nghỉ ngơi và chợp mắt sớm kẻo mai mệt nhé."
+                        },
+                        subText = if (isEn) "Bedtime reminder · Go" else "Nhắc ngủ sớm · Go",
                         soundMode = settings.inspirationSoundMode,
                         notifId = NOTIF_ID_WELLNESS_SLEEP
                     )
@@ -217,9 +246,17 @@ class DailyReminderWorker(
             if (usageMinutes >= 240 && nowMs - lastUsageAlert >= 2 * 60 * 60_000L) {
                 val sent = showWellnessNotification(
                     context = context,
-                    title = "📱 Hôm nay $userTitle dùng máy hơi nhiều rồi đấy",
-                    body = "Nãy giờ $userTitle dùng điện thoại được ${usageMinutes / 60}g ${usageMinutes % 60}p rồi. Mình hạn chế bớt một chút, đặt máy xuống uống ngụm nước cho dịu mắt nhé.",
-                    subText = "Nhắc nghỉ mắt · Go",
+                    title = if (isEn) {
+                        "📱 High screen time today"
+                    } else {
+                        "📱 Hôm nay $userTitle dùng máy hơi nhiều rồi đấy"
+                    },
+                    body = if (isEn) {
+                        "You have used your phone for ${usageMinutes / 60}h ${usageMinutes % 60}m today. Take a short break and rest your eyes."
+                    } else {
+                        "Nãy giờ $userTitle dùng điện thoại được ${usageMinutes / 60}g ${usageMinutes % 60}p rồi. Mình hạn chế bớt một chút, đặt máy xuống uống ngụm nước cho dịu mắt nhé."
+                    },
+                    subText = if (isEn) "Eye rest reminder · Go" else "Nhắc nghỉ mắt · Go",
                     soundMode = settings.inspirationSoundMode,
                     notifId = NOTIF_ID_WELLNESS_USAGE
                 )
@@ -332,7 +369,8 @@ class DailyReminderWorker(
             quote: MotivationalQuote,
             slotBadge: String,
             soundMode: String = "SOUND_VIBRATE",
-            notifId: Int
+            notifId: Int,
+            isEnglish: Boolean = false
         ): Boolean {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val granted = ContextCompat.checkSelfPermission(
@@ -369,7 +407,7 @@ class DailyReminderWorker(
                 BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher_round)
             }.getOrNull()
 
-            val title = "${quote.author} · ${quote.category.labelVi}"
+            val title = "${quote.author} · ${if (isEnglish) quote.category.labelEn else quote.category.labelVi}"
             val quoteBody = "“${quote.text}”"
 
             val builder = NotificationCompat.Builder(context, channelForSoundMode(soundMode))
@@ -381,7 +419,7 @@ class DailyReminderWorker(
                 .setStyle(
                     NotificationCompat.BigTextStyle()
                         .setBigContentTitle(title)
-                        .setSummaryText("Trang hai · Cảm hứng & Động lực")
+                        .setSummaryText(if (isEnglish) "Page Two · Inspiration" else "Trang hai · Cảm hứng & Động lực")
                         .bigText(quoteBody)
                 )
                 .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
@@ -389,8 +427,8 @@ class DailyReminderWorker(
                 .setPriority(if (soundMode == "SILENT") NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentIntent(home2Pending)
-                .addAction(R.drawable.ic_notif_quote, "Mở Trang hai", home2Pending)
-                .addAction(R.drawable.ic_notif_brand, "Trang chủ", home1Pending)
+                .addAction(R.drawable.ic_notif_quote, if (isEnglish) "Open Page 2" else "Mở Trang hai", home2Pending)
+                .addAction(R.drawable.ic_notif_brand, if (isEnglish) "Home" else "Trang chủ", home1Pending)
 
             if (largeIcon != null) {
                 builder.setLargeIcon(largeIcon)
@@ -405,7 +443,8 @@ class DailyReminderWorker(
             question: String,
             hint: String,
             soundMode: String = "SOUND_VIBRATE",
-            notifId: Int
+            notifId: Int,
+            isEnglish: Boolean = false
         ): Boolean {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val granted = ContextCompat.checkSelfPermission(
@@ -441,13 +480,13 @@ class DailyReminderWorker(
             val builder = NotificationCompat.Builder(context, channelForSoundMode(soundMode))
                 .setSmallIcon(R.drawable.ic_notif_brand)
                 .setColor(0xFF635BFF.toInt())
-                .setSubText("💭 Hôm nay bạn đã làm gì?")
+                .setSubText(if (isEnglish) "💭 What did you do today?" else "💭 Hôm nay bạn đã làm gì?")
                 .setContentTitle(question)
                 .setContentText(hint)
                 .setStyle(
                     NotificationCompat.BigTextStyle()
                         .setBigContentTitle(question)
-                        .setSummaryText("Gợi ý & Cảm hứng hôm nay")
+                        .setSummaryText(if (isEnglish) "Today's prompt & inspiration" else "Gợi ý & Cảm hứng hôm nay")
                         .bigText("$question\n\n$hint")
                 )
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -455,8 +494,8 @@ class DailyReminderWorker(
                 .setPriority(if (soundMode == "SILENT") NotificationCompat.PRIORITY_DEFAULT else NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentIntent(home1Pending)
-                .addAction(R.drawable.ic_notif_brand, "Trang chủ", home1Pending)
-                .addAction(R.drawable.ic_notif_quote, "Mở Trang hai", home2Pending)
+                .addAction(R.drawable.ic_notif_brand, if (isEnglish) "Home" else "Trang chủ", home1Pending)
+                .addAction(R.drawable.ic_notif_quote, if (isEnglish) "Open Page 2" else "Mở Trang hai", home2Pending)
 
             NotificationManagerCompat.from(context).notify(notifId, builder.build())
             return true

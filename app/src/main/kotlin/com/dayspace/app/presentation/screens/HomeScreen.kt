@@ -44,6 +44,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Check
@@ -54,7 +55,6 @@ import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Star
@@ -79,6 +79,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -576,6 +577,41 @@ fun HomeScreen(
                         label = if (isEn) "+ Create new" else "+ Tạo mới ngay",
                         onClick = onOpenCreateSheet
                     )
+                    if (activeSpace == 1) {
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = if (isEn) "Quick 15s win:" else "Bắt đầu nhanh trong 15 giây:",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = DaySpaceTheme.colors.textSecondary
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        val starterChips = if (isEn) {
+                            listOf("Drink 2L water", "Read 10 pages", "Plan top 3 priorities")
+                        } else {
+                            listOf("Uống đủ 2L nước", "Đọc 10 trang sách", "Chốt 3 việc ưu tiên")
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            starterChips.forEach { title ->
+                                FeedActionPill(
+                                    label = "+ $title",
+                                    highlighted = true,
+                                    onClick = {
+                                        onSaveTask(
+                                            TaskEntity(
+                                                title = title,
+                                                priority = TaskPriority.MEDIUM.name,
+                                                status = TaskStatus.TODO.name,
+                                                dueDate = System.currentTimeMillis()
+                                            )
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
             }
         } else {
@@ -924,7 +960,9 @@ fun HomeScreen(
     }
 
     longPressedPost?.let { post ->
-        val paths = post.imagePaths.split("|").map { it.trim() }.filter { it.isNotBlank() && File(it).exists() }
+        val paths = remember(post.imagePaths) {
+            post.imagePaths.split("|").map { it.trim() }.filter { it.isNotBlank() && File(it).exists() }
+        }
         ModalBottomSheet(onDismissRequest = { longPressedPost = null }) {
             Column(modifier = Modifier.padding(bottom = 24.dp)) {
                 Text(
@@ -986,7 +1024,7 @@ fun HomeScreen(
                     }
                 )
                 PlanSheetRow(
-                    icon = Icons.Filled.OpenInNew,
+                    icon = Icons.AutoMirrored.Filled.OpenInNew,
                     label = if (isEn) "Open Notes folder" else "Mở thư mục Ghi chú",
                     onClick = {
                         longPressedNote = null
@@ -1018,7 +1056,7 @@ fun HomeScreen(
                 )
                 HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
                 PlanSheetRow(
-                    icon = Icons.Filled.OpenInNew,
+                    icon = Icons.AutoMirrored.Filled.OpenInNew,
                     label = data.openLabel,
                     onClick = {
                         shortHoldSummary = null
@@ -1384,7 +1422,9 @@ private fun UserFeedAvatar(
     size: Dp,
     showAddBadge: Boolean
 ) {
-    val hasAvatar = avatarPath.isNotBlank() && File(avatarPath).exists()
+    val hasAvatar = remember(avatarPath) {
+        avatarPath.isNotBlank() && File(avatarPath).exists()
+    }
     Box(modifier = Modifier.size(size)) {
         Box(
             modifier = Modifier
@@ -1681,7 +1721,9 @@ private fun GoalFeedPost(
         val scope = GoalScope.entries.find { it.name == goal.scope }
         if (isEnglish) scope?.labelEn ?: goal.scope else scope?.labelVi ?: goal.scope
     }
-    val hasImage = !goal.imagePath.isNullOrBlank() && File(goal.imagePath).exists()
+    val hasImage = remember(goal.imagePath) {
+        !goal.imagePath.isNullOrBlank() && File(goal.imagePath).exists()
+    }
     val steps = remember(goal.stepsJson) { goal.parsedSteps() }
     val deadlineStr = remember(goal.endDate, goal.progressPercent, goal.status, isEnglish) {
         goal.deadlineLabel(isEnglish)
@@ -2050,7 +2092,7 @@ private fun TaskItemFeedPost(
             )
             DropdownMenuItem(
                 text = { Text(if (isEnglish) "Open all tasks" else "Mở tất cả việc cần làm") },
-                leadingIcon = { Icon(Icons.Filled.OpenInNew, contentDescription = null) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) },
                 onClick = {
                     dismiss()
                     onOpenAllTasks()
@@ -2311,7 +2353,7 @@ private fun ExpenseItemFeedPost(
         menuContent = { dismiss ->
             DropdownMenuItem(
                 text = { Text(if (isEnglish) "View & edit expenses" else "Xem & sửa chi tiêu") },
-                leadingIcon = { Icon(Icons.Filled.OpenInNew, contentDescription = null) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) },
                 onClick = {
                     dismiss()
                     onOpenExpenses()
@@ -2448,7 +2490,7 @@ private fun HabitItemFeedPost(
             )
             DropdownMenuItem(
                 text = { Text(if (isEnglish) "Open in Plans" else "Mở trong Kế hoạch") },
-                leadingIcon = { Icon(Icons.Filled.OpenInNew, contentDescription = null) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) },
                 onClick = {
                     dismiss()
                     onOpenPlans()
@@ -2574,7 +2616,7 @@ private fun EventItemFeedPost(
             )
             DropdownMenuItem(
                 text = { Text(if (isEnglish) "Open in Plans" else "Mở trong Kế hoạch") },
-                leadingIcon = { Icon(Icons.Filled.OpenInNew, contentDescription = null) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) },
                 onClick = {
                     dismiss()
                     onOpenPlans()
@@ -2665,7 +2707,7 @@ private fun PhotosFeedPost(
                         }
                     )
                 },
-                leadingIcon = { Icon(Icons.Filled.OpenInNew, contentDescription = null) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null) },
                 onClick = {
                     dismiss()
                     onPhotoClick()
@@ -2921,7 +2963,7 @@ private fun TaskReviewDialog(
     onDismiss: () -> Unit,
     onSave: (TaskEntity) -> Unit
 ) {
-    var rating by remember(task.id) { mutableStateOf(task.reviewRating) }
+    var rating by remember(task.id) { mutableIntStateOf(task.reviewRating) }
     var comment by remember(task.id) { mutableStateOf(task.reviewComment) }
     val isFailed = task.status == TaskStatus.FAILED.name
 

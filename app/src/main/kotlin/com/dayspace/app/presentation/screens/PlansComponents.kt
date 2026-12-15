@@ -57,6 +57,7 @@ import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Button
@@ -108,8 +109,10 @@ import com.dayspace.app.data.database.GoalEntity
 import com.dayspace.app.data.database.HabitEntity
 import com.dayspace.app.data.database.HabitRecordEntity
 import com.dayspace.app.data.database.TaskEntity
+import com.dayspace.app.domain.model.EngagementEngine
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.GoalStepItem
+import com.dayspace.app.domain.model.StreakTier
 import com.dayspace.app.domain.model.computeHabitStreak
 import com.dayspace.app.domain.model.deadlineLabel
 import com.dayspace.app.domain.model.frequencySummary
@@ -1725,9 +1728,10 @@ internal fun MinimalWhiteHabitCard(
     val scheduledDays = remember(habit.frequencyDays) { habit.scheduledDaysSet() }
     val isScheduledToday = today.dayOfWeek.value in scheduledDays
     val isDoneToday = todayKey in doneDates
-    val streak = remember(doneDates, habit.frequencyDays) {
-        computeHabitStreak(habit, doneDates)
+    val streakStatus = remember(doneDates, habit.frequencyDays) {
+        EngagementEngine.computeHabitStreakWithFreeze(habit, doneDates)
     }
+    val streak = streakStatus.effectiveStreak
     val freqLabel = remember(habit.frequencyDays, isEnglish) {
         habit.frequencySummary(isEnglish)
     }
@@ -1817,15 +1821,33 @@ internal fun MinimalWhiteHabitCard(
                     val scheduleHint = if (!isScheduledToday && !isDoneToday) {
                         if (isEnglish) " · Rest day" else " · Ngày nghỉ"
                     } else ""
+                    val (habitAnchor, _) = remember(habit.description) {
+                        EngagementEngine.parseHabitAnchor(habit.description)
+                    }
                     Text(
                         text = "$freqLabel · ${if (isEnglish) "$ratePct% (28d)" else "Đều $ratePct%"}$scheduleHint",
                         style = MaterialTheme.typography.bodySmall,
                         color = DaySpaceTheme.colors.textSecondary
                     )
+                    if (!habitAnchor.isNullOrBlank()) {
+                        Text(
+                            text = "↳ $habitAnchor",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.88f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                val streakColor = when (streakStatus.tier) {
+                    StreakTier.AURORA -> MaterialTheme.colorScheme.primary
+                    StreakTier.GOLD -> DaySpaceTheme.colors.folderAmber
+                    StreakTier.SILVER, StreakTier.BRONZE, StreakTier.SPARK -> DaySpaceTheme.colors.warning
+                    StreakTier.NONE -> DaySpaceTheme.colors.textSecondary
                 }
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (streak > 0) DaySpaceTheme.colors.warning.copy(alpha = 0.12f) else DaySpaceTheme.colors.surfaceSubtle
+                    color = if (streak > 0) streakColor.copy(alpha = 0.13f) else DaySpaceTheme.colors.surfaceSubtle
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1834,7 +1856,7 @@ internal fun MinimalWhiteHabitCard(
                         Icon(
                             imageVector = Icons.Filled.LocalFireDepartment,
                             contentDescription = null,
-                            tint = if (streak > 0) DaySpaceTheme.colors.warning else DaySpaceTheme.colors.textSecondary,
+                            tint = streakColor,
                             modifier = Modifier.size(15.dp)
                         )
                         Spacer(modifier = Modifier.width(3.dp))
@@ -1842,8 +1864,17 @@ internal fun MinimalWhiteHabitCard(
                             value = "$streak",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = if (streak > 0) DaySpaceTheme.colors.warning else DaySpaceTheme.colors.textSecondary
+                            color = streakColor
                         )
+                        if (streakStatus.freezeProtected || streakStatus.shieldsRemaining > 0) {
+                            Spacer(modifier = Modifier.width(3.dp))
+                            Icon(
+                                imageVector = Icons.Filled.Shield,
+                                contentDescription = if (isEnglish) "Streak shield" else "Lá chắn bảo vệ chuỗi",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
                     }
                 }
                 IconButton(onClick = onMoreClick, modifier = Modifier.size(28.dp)) {

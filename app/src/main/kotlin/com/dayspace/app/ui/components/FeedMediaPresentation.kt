@@ -206,18 +206,17 @@ fun FeedMediaRenderer(
                     pageSpacing = (-16).dp,
                     modifier = Modifier.fillMaxWidth()
                 ) { page ->
-                    val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
-                        .coerceIn(-1f, 1f)
-                    val scale = 1f - abs(pageOffset) * 0.08f
-                    val alpha = 1f - abs(pageOffset) * 0.18f
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(232.dp)
                             .graphicsLayer {
+                                val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                                    .coerceIn(-1f, 1f)
+                                val scale = 1f - abs(pageOffset) * 0.08f
                                 scaleX = scale
                                 scaleY = scale
-                                this.alpha = alpha
+                                alpha = 1f - abs(pageOffset) * 0.18f
                             }
                             .shadow(4.dp, RoundedCornerShape(18.dp), clip = false)
                             .clip(RoundedCornerShape(18.dp))

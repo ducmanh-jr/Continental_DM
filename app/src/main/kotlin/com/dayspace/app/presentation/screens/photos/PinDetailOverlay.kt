@@ -60,6 +60,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -218,7 +219,9 @@ fun PinDetailOverlay(
                 .background(Color.Black.copy(alpha = 0.42f * presence))
         )
 
-        val heroStillVisible = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 120
+        val heroStillVisible by remember(listState) {
+            derivedStateOf { listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset < 120 }
+        }
         val validSrcRect = if (heroStillVisible) {
             latestSourceRect?.takeIf { it.width > 10f && it.height > 10f }
         } else null

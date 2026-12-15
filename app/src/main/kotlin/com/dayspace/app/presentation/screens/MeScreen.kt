@@ -121,6 +121,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.dayspace.app.data.database.AppSettingsEntity
 import com.dayspace.app.data.database.NoteEntity
+import com.dayspace.app.data.storage.PinSecurityHelper
 import com.dayspace.app.R
 import com.dayspace.app.domain.model.AppLanguage
 import com.dayspace.app.domain.model.AppThemeMode
@@ -130,13 +131,10 @@ import com.dayspace.app.ui.components.DaySpaceMotionSpecs
 import com.dayspace.app.ui.components.LocalReduceMotion
 import com.dayspace.app.ui.components.bouncyPress
 import com.dayspace.app.ui.theme.DaySpaceTheme
-import com.dayspace.app.ui.theme.OneDriveBlue
-import com.dayspace.app.ui.theme.OneDriveErrorRed
-import com.dayspace.app.ui.theme.OneDrivePinPadLight
-import com.dayspace.app.ui.theme.OneDriveTextPrimaryLight
-import com.dayspace.app.ui.theme.OneDriveTextSecondaryLight
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -226,7 +224,9 @@ fun MeScreen(
                     .padding(horizontal = 20.dp, vertical = 16.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    val hasAvatar = settings.avatarPath.isNotBlank() && java.io.File(settings.avatarPath).exists()
+                    val hasAvatar = remember(settings.avatarPath) {
+                        settings.avatarPath.isNotBlank() && java.io.File(settings.avatarPath).exists()
+                    }
                     Box(
                         modifier = Modifier
                             .size(56.dp)
@@ -300,7 +300,7 @@ fun MeScreen(
             MeMenuRow(
                 icon = Icons.Filled.Lock,
                 title = if (isEn) "Security PIN" else "Mã PIN bảo mật",
-                subtitle = if (settings.pinCode.length == 6) {
+                subtitle = if (PinSecurityHelper.isConfiguredPin(settings.pinCode, 6)) {
                     if (isEn) "6-digit PIN lock active" else "Đang bật khóa PIN 6 số"
                 } else {
                     if (isEn) "Not set" else "Chưa thiết lập"
@@ -310,7 +310,7 @@ fun MeScreen(
             MeMenuRow(
                 icon = Icons.Filled.Lock,
                 title = if (isEn) "Journal PIN (4 digits)" else "Mật khẩu Nhật ký (4 số)",
-                subtitle = if (settings.journalPinCode.length == 4) {
+                subtitle = if (PinSecurityHelper.isConfiguredPin(settings.journalPinCode, 4)) {
                     if (isEn) "4-digit Journal lock active" else "Đang bật khóa Nhật ký 4 số"
                 } else {
                     if (isEn) "Not set" else "Chưa thiết lập"
@@ -584,9 +584,10 @@ fun MeScreen(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(if (isEn) "Preview quote notification (Home 2)" else "Xem thử thông báo Động lực (Trang 2)")
                     }
-                    if (testStatus != null) {
+                    val currentStatus = testStatus
+                    if (currentStatus != null) {
                         Text(
-                            text = testStatus!!,
+                            text = currentStatus,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -677,268 +678,210 @@ fun MeScreen(
         )
     }
 
-    // PIN Setup Dialog (Always pure white, with explicit cancel/disable button)
+    // PIN Setup Dialog (Theme-aware, with explicit cancel/disable button)
     if (showPinDialog) {
-        val hasExistingPin = settings.pinCode.length == 6
-        var newPin by remember(settings.pinCode) { mutableStateOf(settings.pinCode) }
-        DaySpaceTheme(darkTheme = false) {
-            AlertDialog(
-                onDismissRequest = { showPinDialog = false },
-                containerColor = Color.White,
-                titleContentColor = OneDriveTextPrimaryLight,
-                textContentColor = OneDriveTextPrimaryLight,
-                title = {
+        val hasExistingPin = PinSecurityHelper.isConfiguredPin(settings.pinCode, 6)
+        var newPin by remember(showPinDialog) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showPinDialog = false },
+            title = {
+                Text(
+                    text = if (hasExistingPin) {
+                        if (isEn) "Security PIN (6 digits)" else "Mã PIN bảo mật (6 số)"
+                    } else {
+                        if (isEn) "Set Security PIN" else "Đặt mã PIN bảo mật"
+                    }
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         text = if (hasExistingPin) {
-                            if (isEn) "Security PIN (6 digits)" else "Mã PIN bảo mật (6 số)"
+                            if (isEn) {
+                                "6-digit PIN lock is active. Enter a new 6-digit PIN to change it, or tap Remove password below."
+                            } else {
+                                "Đang bật khóa PIN 6 số. Nhập 6 chữ số mới để đổi hoặc nhấn Hủy đặt mật khẩu bên dưới."
+                            }
                         } else {
-                            if (isEn) "Set Security PIN" else "Đặt mã PIN bảo mật"
+                            if (isEn) "Enter 6 digits to lock Continental DM." else "Nhập 6 chữ số để đặt mật khẩu cho Continental DM."
                         },
-                        color = OneDriveTextPrimaryLight
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DaySpaceTheme.colors.textSecondary
                     )
-                },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            text = if (hasExistingPin) {
-                                if (isEn) {
-                                    "6-digit PIN lock is active. Enter a new 6-digit PIN to change it, or tap Remove password below."
-                                } else {
-                                    "Đang bật khóa PIN 6 số. Nhập 6 chữ số mới để đổi hoặc nhấn Hủy đặt mật khẩu bên dưới."
-                                }
-                            } else {
-                                if (isEn) "Enter 6 digits to lock Continental DM." else "Nhập 6 chữ số để đặt mật khẩu cho Continental DM."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = OneDriveTextSecondaryLight
-                        )
-                        OutlinedTextField(
-                            value = newPin,
-                            onValueChange = { input ->
-                                newPin = input.filter { it.isDigit() }.take(6)
-                            },
-                            label = {
-                                Text(if (isEn) "6-digit PIN" else "Mã PIN gồm 6 chữ số")
-                            },
-                            supportingText = {
-                                Text(
-                                    text = "${newPin.length}/6",
-                                    color = OneDriveTextSecondaryLight
-                                )
-                            },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                            trailingIcon = if (newPin.isNotEmpty()) {
-                                {
-                                    IconButton(onClick = { newPin = "" }) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Close,
-                                            contentDescription = if (isEn) "Clear" else "Xóa",
-                                            tint = OneDriveTextSecondaryLight
-                                        )
-                                    }
-                                }
-                            } else null,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = OneDriveTextPrimaryLight,
-                                unfocusedTextColor = OneDriveTextPrimaryLight,
-                                focusedBorderColor = OneDriveBlue,
-                                unfocusedBorderColor = OneDriveTextSecondaryLight,
-                                focusedContainerColor = Color.White,
-                                unfocusedContainerColor = Color.White,
-                                focusedLabelColor = OneDriveBlue,
-                                unfocusedLabelColor = OneDriveTextSecondaryLight,
-                                cursorColor = OneDriveBlue
-                            ),
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        if (hasExistingPin) {
-                            OutlinedButton(
-                                onClick = {
-                                    onUpdatePinCode("")
-                                    showPinDialog = false
-                                },
-                                border = BorderStroke(1.dp, OneDriveErrorRed),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = OneDriveErrorRed,
-                                    containerColor = Color.White
-                                ),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("pin_disable_button")
-                            ) {
-                                Text(if (isEn) "Remove password" else "Hủy đặt mật khẩu")
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        enabled = if (hasExistingPin) {
-                            newPin.isEmpty() || newPin.length == 6
-                        } else {
-                            newPin.length == 6
+                    OutlinedTextField(
+                        value = newPin,
+                        onValueChange = { input ->
+                            newPin = input.filter { it.isDigit() }.take(6)
                         },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = OneDriveBlue,
-                            contentColor = Color.White
-                        ),
-                        onClick = {
-                            onUpdatePinCode(newPin)
-                            showPinDialog = false
-                        }
-                    ) {
-                        Text(
-                            if (hasExistingPin && newPin.isEmpty()) {
-                                if (isEn) "Remove" else "Hủy mật khẩu"
-                            } else {
-                                if (isEn) "Save" else "Lưu"
+                        label = {
+                            Text(if (isEn) "6-digit PIN" else "Mã PIN gồm 6 chữ số")
+                        },
+                        supportingText = {
+                            Text("${newPin.length}/6")
+                        },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        trailingIcon = if (newPin.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { newPin = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = if (isEn) "Clear" else "Xóa"
+                                    )
+                                }
                             }
-                        )
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showPinDialog = false }) {
-                        Text(
-                            text = if (isEn) "Cancel" else "Hủy",
-                            color = OneDriveTextSecondaryLight
-                        )
+                        } else null,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (hasExistingPin) {
+                        OutlinedButton(
+                            onClick = {
+                                onUpdatePinCode("")
+                                showPinDialog = false
+                            },
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("pin_disable_button")
+                        ) {
+                            Text(if (isEn) "Remove password" else "Hủy đặt mật khẩu")
+                        }
                     }
                 }
-            )
-        }
+            },
+            confirmButton = {
+                Button(
+                    enabled = if (hasExistingPin) {
+                        newPin.isEmpty() || newPin.length == 6
+                    } else {
+                        newPin.length == 6
+                    },
+                    onClick = {
+                        onUpdatePinCode(newPin)
+                        showPinDialog = false
+                    }
+                ) {
+                    Text(
+                        if (hasExistingPin && newPin.isEmpty()) {
+                            if (isEn) "Remove" else "Hủy mật khẩu"
+                        } else {
+                            if (isEn) "Save" else "Lưu"
+                        }
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPinDialog = false }) {
+                    Text(if (isEn) "Cancel" else "Hủy")
+                }
+            }
+        )
     }
 
     // 4-digit Journal PIN Setup Dialog
     if (showJournalPinDialog) {
-        val hasExistingJournalPin = settings.journalPinCode.length == 4
-        var newJournalPin by remember(settings.journalPinCode) { mutableStateOf(settings.journalPinCode) }
-        DaySpaceTheme(darkTheme = false) {
-            AlertDialog(
-                onDismissRequest = { showJournalPinDialog = false },
-                containerColor = Color.White,
-                titleContentColor = OneDriveTextPrimaryLight,
-                textContentColor = OneDriveTextPrimaryLight,
-                title = {
+        val hasExistingJournalPin = PinSecurityHelper.isConfiguredPin(settings.journalPinCode, 4)
+        var newJournalPin by remember(showJournalPinDialog) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showJournalPinDialog = false },
+            title = {
+                Text(
+                    text = if (hasExistingJournalPin) {
+                        if (isEn) "Journal PIN (4 digits)" else "Mật khẩu Nhật ký (4 số)"
+                    } else {
+                        if (isEn) "Set Journal PIN" else "Đặt mật khẩu Nhật ký"
+                    }
+                )
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         text = if (hasExistingJournalPin) {
-                            if (isEn) "Journal PIN (4 digits)" else "Mật khẩu Nhật ký (4 số)"
-                        } else {
-                            if (isEn) "Set Journal PIN" else "Đặt mật khẩu Nhật ký"
-                        },
-                        color = OneDriveTextPrimaryLight
-                    )
-                },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text(
-                            text = if (hasExistingJournalPin) {
-                                if (isEn) {
-                                    "4-digit Journal lock is active. Enter 4 new digits to change it, or tap Remove password below."
-                                } else {
-                                    "Đang bật khóa Nhật ký 4 số. Nhập 4 chữ số mới để đổi hoặc nhấn Hủy đặt mật khẩu bên dưới."
-                                }
+                            if (isEn) {
+                                "4-digit Journal lock is active. Enter 4 new digits to change it, or tap Remove password below."
                             } else {
-                                if (isEn) "Enter 4 digits to lock your Journal Notebook." else "Nhập 4 chữ số để đặt mật khẩu riêng cho Quyển vở Nhật ký."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = OneDriveTextSecondaryLight
-                        )
-                        OutlinedTextField(
-                            value = newJournalPin,
-                            onValueChange = { input ->
-                                newJournalPin = input.filter { it.isDigit() }.take(4)
-                            },
-                            label = {
-                                Text(if (isEn) "4-digit PIN" else "Mã PIN gồm 4 chữ số")
-                            },
-                            supportingText = {
-                                Text(
-                                    text = "${newJournalPin.length}/4",
-                                    color = OneDriveTextSecondaryLight
-                                )
-                            },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                            trailingIcon = if (newJournalPin.isNotEmpty()) {
-                                {
-                                    IconButton(onClick = { newJournalPin = "" }) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Close,
-                                            contentDescription = if (isEn) "Clear" else "Xóa",
-                                            tint = OneDriveTextSecondaryLight
-                                        )
-                                    }
+                                "Đang bật khóa Nhật ký 4 số. Nhập 4 chữ số mới để đổi hoặc nhấn Hủy đặt mật khẩu bên dưới."
+                            }
+                        } else {
+                            if (isEn) "Enter 4 digits to lock your Journal Notebook." else "Nhập 4 chữ số để đặt mật khẩu riêng cho Quyển vở Nhật ký."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = DaySpaceTheme.colors.textSecondary
+                    )
+                    OutlinedTextField(
+                        value = newJournalPin,
+                        onValueChange = { input ->
+                            newJournalPin = input.filter { it.isDigit() }.take(4)
+                        },
+                        label = {
+                            Text(if (isEn) "4-digit PIN" else "Mã PIN gồm 4 chữ số")
+                        },
+                        supportingText = {
+                            Text("${newJournalPin.length}/4")
+                        },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                        trailingIcon = if (newJournalPin.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { newJournalPin = "" }) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = if (isEn) "Clear" else "Xóa"
+                                    )
                                 }
-                            } else null,
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = OneDriveTextPrimaryLight,
-                                unfocusedTextColor = OneDriveTextPrimaryLight,
-                                focusedBorderColor = OneDriveBlue,
-                                unfocusedBorderColor = OneDriveTextSecondaryLight,
-                                focusedContainerColor = Color.White,
-                                unfocusedContainerColor = Color.White,
-                                focusedLabelColor = OneDriveBlue,
-                                unfocusedLabelColor = OneDriveTextSecondaryLight,
-                                cursorColor = OneDriveBlue
+                            }
+                        } else null,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (hasExistingJournalPin) {
+                        OutlinedButton(
+                            onClick = {
+                                onUpdateJournalPinCode("")
+                                showJournalPinDialog = false
+                            },
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
                             ),
                             modifier = Modifier.fillMaxWidth()
-                        )
-                        if (hasExistingJournalPin) {
-                            OutlinedButton(
-                                onClick = {
-                                    onUpdateJournalPinCode("")
-                                    showJournalPinDialog = false
-                                },
-                                border = BorderStroke(1.dp, OneDriveErrorRed),
-                                colors = ButtonDefaults.outlinedButtonColors(
-                                    contentColor = OneDriveErrorRed,
-                                    containerColor = Color.White
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(if (isEn) "Remove password" else "Hủy đặt mật khẩu")
-                            }
+                        ) {
+                            Text(if (isEn) "Remove password" else "Hủy đặt mật khẩu")
                         }
-                    }
-                },
-                confirmButton = {
-                    Button(
-                        enabled = if (hasExistingJournalPin) {
-                            newJournalPin.isEmpty() || newJournalPin.length == 4
-                        } else {
-                            newJournalPin.length == 4
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = OneDriveBlue,
-                            contentColor = Color.White
-                        ),
-                        onClick = {
-                            onUpdateJournalPinCode(newJournalPin)
-                            showJournalPinDialog = false
-                        }
-                    ) {
-                        Text(
-                            if (hasExistingJournalPin && newJournalPin.isEmpty()) {
-                                if (isEn) "Remove" else "Hủy mật khẩu"
-                            } else {
-                                if (isEn) "Save" else "Lưu"
-                            }
-                        )
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { showJournalPinDialog = false }) {
-                        Text(
-                            text = if (isEn) "Cancel" else "Hủy",
-                            color = OneDriveTextSecondaryLight
-                        )
                     }
                 }
-            )
-        }
+            },
+            confirmButton = {
+                Button(
+                    enabled = if (hasExistingJournalPin) {
+                        newJournalPin.isEmpty() || newJournalPin.length == 4
+                    } else {
+                        newJournalPin.length == 4
+                    },
+                    onClick = {
+                        onUpdateJournalPinCode(newJournalPin)
+                        showJournalPinDialog = false
+                    }
+                ) {
+                    Text(
+                        if (hasExistingJournalPin && newJournalPin.isEmpty()) {
+                            if (isEn) "Remove" else "Hủy mật khẩu"
+                        } else {
+                            if (isEn) "Save" else "Lưu"
+                        }
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showJournalPinDialog = false }) {
+                    Text(if (isEn) "Cancel" else "Hủy")
+                }
+            }
+        )
     }
 
     // Trash Dialog
@@ -1411,7 +1354,7 @@ private val PIN_KEYPAD_ROWS = listOf(
 )
 
 /**
- * 1:1 OneDrive PIN Lock Screen (forced pure-white light theme regardless of dark mode)
+ * OneDrive-styled PIN Lock Screen supporting all 4 DaySpace themes
  */
 @Composable
 fun OneDrivePinLockScreen(
@@ -1431,7 +1374,10 @@ fun OneDrivePinLockScreen(
 
     LaunchedEffect(entered, expectedPin) {
         if (entered.length == pinLength && !isUnlocking) {
-            if (entered == expectedPin) {
+            val matched = withContext(Dispatchers.Default) {
+                PinSecurityHelper.verifyPin(entered, expectedPin)
+            }
+            if (matched) {
                 isUnlocking = true
                 // Allow the last filled dot to render cleanly for one frame before fade-out.
                 delay(60L)
@@ -1478,139 +1424,147 @@ fun OneDrivePinLockScreen(
         return next.isNotEmpty()
     }
 
-    DaySpaceTheme(darkTheme = false) {
-        Box(
+    val pinBg = MaterialTheme.colorScheme.background
+    val pinPrimary = MaterialTheme.colorScheme.primary
+    val pinTextPrimary = DaySpaceTheme.colors.textPrimary
+    val pinTextSecondary = DaySpaceTheme.colors.textSecondary
+    val pinPadBg = DaySpaceTheme.colors.pinPad
+    val pinError = MaterialTheme.colorScheme.error
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(pinBg)
+            .testTag("pin_lock_screen")
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            )
+    ) {
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.White)
-                .testTag("pin_lock_screen")
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                )
+                .systemBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .systemBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
+            Text(
+                text = if (isEnglish) "Enter PIN" else "Nhập mã PIN",
+                style = MaterialTheme.typography.titleLarge,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = pinTextPrimary
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = subtitleOverride ?: if (isEnglish) {
+                    "Enter your PIN to access Continental DM"
+                } else {
+                    "Nhập mã PIN của bạn để truy cập ứng dụng Continental DM"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = pinTextSecondary
+            )
+            Spacer(modifier = Modifier.height(28.dp))
+
+            // Circle PIN indicators with spring pop and wrong-PIN shake
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier.graphicsLayer { translationX = dotsShakeX.value }
             ) {
-                Text(
-                    text = if (isEnglish) "Enter PIN" else "Nhập mã PIN",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = OneDriveTextPrimaryLight
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = subtitleOverride ?: if (isEnglish) {
-                        "Enter your PIN to access Continental DM"
-                    } else {
-                        "Nhập mã PIN của bạn để truy cập ứng dụng Continental DM"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = OneDriveTextSecondaryLight
-                )
-                Spacer(modifier = Modifier.height(28.dp))
+                repeat(pinLength) { idx ->
+                    val filled = idx < entered.length
+                    val dotScale by animateFloatAsState(
+                        targetValue = if (filled) 1.12f else 1f,
+                        animationSpec = if (reduceMotion) tween(0) else DaySpaceMotionSpecs.BouncySpring,
+                        label = "pinDotScale_$idx"
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .graphicsLayer {
+                                scaleX = dotScale
+                                scaleY = dotScale
+                            }
+                            .clip(CircleShape)
+                            .background(if (filled) pinPrimary else pinBg)
+                            .border(
+                                1.5.dp,
+                                if (filled) pinPrimary else pinTextSecondary,
+                                CircleShape
+                            )
+                    )
+                }
+            }
 
-                // Circle PIN indicators with spring pop and wrong-PIN shake
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.graphicsLayer { translationX = dotsShakeX.value }
-                ) {
-                    repeat(pinLength) { idx ->
-                        val filled = idx < entered.length
-                        val dotScale by animateFloatAsState(
-                            targetValue = if (filled) 1.12f else 1f,
-                            animationSpec = if (reduceMotion) tween(0) else DaySpaceMotionSpecs.BouncySpring,
-                            label = "pinDotScale_$idx"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(14.dp)
-                                .graphicsLayer {
-                                    scaleX = dotScale
-                                    scaleY = dotScale
+            // Fixed-height slot prevents keypad layout jumps when an error appears
+            Box(
+                modifier = Modifier
+                    .height(28.dp)
+                    .padding(top = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                val currentError = errorMsg
+                if (currentError != null) {
+                    Text(
+                        text = currentError,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = pinError
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                PIN_KEYPAD_ROWS.forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                        row.forEach { key ->
+                            when (key) {
+                                "" -> Spacer(modifier = Modifier.size(72.dp))
+                                "DEL" -> PinKeypadButton(
+                                    testTag = "pin_key_DEL",
+                                    padColor = pinPadBg,
+                                    initialDelayMillis = PIN_DELETE_HOLD_INITIAL_DELAY_MS,
+                                    repeatIntervalMillis = PIN_DELETE_HOLD_REPEAT_INTERVAL_MS,
+                                    onTrigger = { deleteLastDigit() }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Backspace,
+                                        contentDescription = "Backspace",
+                                        tint = pinTextPrimary
+                                    )
                                 }
-                                .clip(CircleShape)
-                                .background(if (filled) OneDriveBlue else Color.White)
-                                .border(
-                                    1.5.dp,
-                                    if (filled) OneDriveBlue else OneDriveTextSecondaryLight,
-                                    CircleShape
-                                )
-                        )
-                    }
-                }
-
-                // Fixed-height slot prevents keypad layout jumps when an error appears
-                Box(
-                    modifier = Modifier
-                        .height(28.dp)
-                        .padding(top = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (errorMsg != null) {
-                        Text(
-                            text = errorMsg!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = OneDriveErrorRed
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    PIN_KEYPAD_ROWS.forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                            row.forEach { key ->
-                                when (key) {
-                                    "" -> Spacer(modifier = Modifier.size(72.dp))
-                                    "DEL" -> PinKeypadButton(
-                                        testTag = "pin_key_DEL",
-                                        initialDelayMillis = PIN_DELETE_HOLD_INITIAL_DELAY_MS,
-                                        repeatIntervalMillis = PIN_DELETE_HOLD_REPEAT_INTERVAL_MS,
-                                        onTrigger = { deleteLastDigit() }
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.Backspace,
-                                            contentDescription = "Backspace",
-                                            tint = OneDriveTextPrimaryLight
-                                        )
-                                    }
-                                    else -> PinKeypadButton(
-                                        testTag = "pin_key_$key",
-                                        initialDelayMillis = PIN_DIGIT_HOLD_INITIAL_DELAY_MS,
-                                        repeatIntervalMillis = PIN_DIGIT_HOLD_REPEAT_INTERVAL_MS,
-                                        onTrigger = { appendDigit(key) }
-                                    ) {
-                                        Text(
-                                            text = key,
-                                            fontSize = 22.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            color = OneDriveTextPrimaryLight
-                                        )
-                                    }
+                                else -> PinKeypadButton(
+                                    testTag = "pin_key_$key",
+                                    padColor = pinPadBg,
+                                    initialDelayMillis = PIN_DIGIT_HOLD_INITIAL_DELAY_MS,
+                                    repeatIntervalMillis = PIN_DIGIT_HOLD_REPEAT_INTERVAL_MS,
+                                    onTrigger = { appendDigit(key) }
+                                ) {
+                                    Text(
+                                        text = key,
+                                        fontSize = 22.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = pinTextPrimary
+                                    )
                                 }
                             }
                         }
                     }
                 }
-                if (onDismiss != null) {
-                    androidx.activity.compose.BackHandler { onDismiss() }
-                    Spacer(modifier = Modifier.height(14.dp))
-                    TextButton(onClick = onDismiss) {
-                        Text(
-                            text = if (isEnglish) "Back" else "Quay lại",
-                            color = OneDriveBlue
-                        )
-                    }
+            }
+            if (onDismiss != null) {
+                androidx.activity.compose.BackHandler { onDismiss() }
+                Spacer(modifier = Modifier.height(14.dp))
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = if (isEnglish) "Back" else "Quay lại",
+                        color = pinPrimary
+                    )
                 }
             }
         }
@@ -1620,6 +1574,7 @@ fun OneDrivePinLockScreen(
 @Composable
 private fun PinKeypadButton(
     testTag: String,
+    padColor: Color,
     initialDelayMillis: Long,
     repeatIntervalMillis: Long,
     onTrigger: () -> Boolean,
@@ -1634,7 +1589,7 @@ private fun PinKeypadButton(
             .size(72.dp)
             .bouncyPress(0.90f)
             .clip(CircleShape)
-            .background(OneDrivePinPadLight)
+            .background(padColor)
             .indication(interactionSource, LocalIndication.current)
             .testTag(testTag)
             .semantics(mergeDescendants = true) {

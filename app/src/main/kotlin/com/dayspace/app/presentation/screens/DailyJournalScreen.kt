@@ -68,6 +68,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -115,7 +116,7 @@ fun DailyJournalScreen(
     val haptic = LocalHapticFeedback.current
     var selectedDateKey by remember { mutableStateOf(initialTarget.dateKey) }
     var editingJournalId by remember {
-        mutableStateOf(
+        mutableLongStateOf(
             when (initialTarget) {
                 is JournalEditorTarget.Existing -> initialTarget.journalId
                 is JournalEditorTarget.NewForDate -> 0L
@@ -157,7 +158,7 @@ fun DailyJournalScreen(
         )
     }
     var rating by remember { mutableIntStateOf(initialEntry?.rating ?: 0) }
-    var createdAtMillis by remember { mutableStateOf(initialEntry?.createdAt ?: System.currentTimeMillis()) }
+    var createdAtMillis by remember { mutableLongStateOf(initialEntry?.createdAt ?: System.currentTimeMillis()) }
 
     val loadEntry: (String, DailyJournalEntity?) -> Unit = { dateKey, entry ->
         selectedDateKey = dateKey

@@ -142,6 +142,7 @@ fun FilesScreen(
     onSaveExpense: (ExpenseEntity) -> Unit,
     onDeleteExpense: (ExpenseEntity) -> Unit,
     onStartFocusTask: (TaskEntity) -> Unit = {},
+    onStartQuickFocus: (Int) -> Unit = {},
     onCopyDailyStandup: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -890,7 +891,10 @@ fun FilesScreen(
             }
 
             UtilityFolderType.SCREEN_TIME -> {
-                PhoneUsageContent(isEnglish = isEn)
+                PhoneUsageContent(
+                    isEnglish = isEn,
+                    onStartQuickFocus = onStartQuickFocus
+                )
             }
 
             UtilityFolderType.CODE_SNIPPETS -> {

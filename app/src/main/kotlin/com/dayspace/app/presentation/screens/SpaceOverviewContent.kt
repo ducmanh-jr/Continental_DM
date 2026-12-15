@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,6 +55,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -108,19 +108,18 @@ fun SpaceOverviewContent(
     val currentMonth = remember { YearMonth.now() }
     val nf = remember { NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")) }
 
-    val isDark = MaterialTheme.colorScheme.background.red < 0.25f && isSystemInDarkTheme() ||
-        MaterialTheme.colorScheme.surface.red < 0.25f
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
-    // Soft Lavender Pastel Palette
-    val canvasTint = if (isDark) MaterialTheme.colorScheme.background else Color(0xFFF3F4FC)
-    val heroCardBg = if (isDark) Color(0xFF28254A) else Color(0xFFC9C6FF)
-    val heroSubCardBg = if (isDark) Color(0xFF35315E) else Color(0xFFE7E5FF)
-    val heroChipBg = if (isDark) Color(0xFF3B3766) else Color(0xFFFFFFFF)
-    val accentIndigo = if (isDark) Color(0xFF8B85FF) else Color(0xFF635BFF)
-    val softLavender = if (isDark) Color(0xFF3D396B) else Color(0xFFA9A4FF)
-    val cardSurface = if (isDark) MaterialTheme.colorScheme.surface else Color(0xFFFFFFFF)
-    val heroTitleColor = if (isDark) Color(0xFFF3F2FF) else Color(0xFF19192B)
-    val heroMutedColor = if (isDark) Color(0xFFC5C2E8) else Color(0xFF4A4865)
+    // Theme-aligned surface and accent tokens across all 4 DaySpace themes
+    val canvasTint = MaterialTheme.colorScheme.background
+    val heroCardBg = MaterialTheme.colorScheme.primaryContainer
+    val heroSubCardBg = MaterialTheme.colorScheme.surface
+    val heroChipBg = MaterialTheme.colorScheme.surface
+    val accentIndigo = MaterialTheme.colorScheme.primary
+    val softLavender = MaterialTheme.colorScheme.primaryContainer
+    val cardSurface = DaySpaceTheme.colors.surfaceSubtle
+    val heroTitleColor = MaterialTheme.colorScheme.onPrimaryContainer
+    val heroMutedColor = DaySpaceTheme.colors.textSecondary
 
     var selectedRange by remember { mutableStateOf(SpaceRangeTab.DAY) }
     var selectedDayOffset by remember { mutableIntStateOf(0) } // 0 = today, -5..+1
@@ -288,7 +287,7 @@ fun SpaceOverviewContent(
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                     color = if (selected) {
-                                        if (isDark) Color.White else Color(0xFF1E1C3A)
+                                        MaterialTheme.colorScheme.onPrimaryContainer
                                     } else {
                                         DaySpaceTheme.colors.textSecondary
                                     }
@@ -725,7 +724,7 @@ fun SpaceOverviewContent(
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(20.dp),
-                                        color = if (isDark) Color(0xFF35315E) else Color.White,
+                                        color = MaterialTheme.colorScheme.surface,
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(20.dp))
                                             .clickable { onOpenFolder(UtilityFolderType.EXPENSES) }
@@ -734,7 +733,7 @@ fun SpaceOverviewContent(
                                             text = if (isEn) "Open Ledger" else "Mở sổ chi tiêu",
                                             style = MaterialTheme.typography.labelLarge,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = if (isDark) Color.White else Color(0xFF19192B),
+                                            color = DaySpaceTheme.colors.textPrimary,
                                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
                                         )
                                     }
@@ -742,7 +741,7 @@ fun SpaceOverviewContent(
                                         modifier = Modifier
                                             .size(36.dp)
                                             .clip(CircleShape)
-                                            .background(if (isDark) Color(0xFF35315E) else Color.White),
+                                            .background(MaterialTheme.colorScheme.surface),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Icon(
@@ -761,13 +760,14 @@ fun SpaceOverviewContent(
                                 modifier = Modifier.size(96.dp),
                                 contentAlignment = Alignment.Center
                             ) {
+                                val ringTrackColor = softLavender.copy(alpha = 0.55f)
                                 Canvas(modifier = Modifier.fillMaxSize()) {
                                     val strokeW = 9.dp.toPx()
                                     val pad = strokeW / 2f + 2.dp.toPx()
                                     val arcSize = Size(size.width - pad * 2, size.height - pad * 2)
                                     val topLeft = Offset(pad, pad)
                                     drawArc(
-                                        color = if (isDark) Color(0xFF3B3766) else Color(0xFFE5E4F7),
+                                        color = ringTrackColor,
                                         startAngle = 0f,
                                         sweepAngle = 360f,
                                         useCenter = false,
@@ -865,8 +865,8 @@ private fun SleepWakeScreenTimeCard(
         }
     }
 
-    val trackColor = if (isDark) Color(0xFF2D2A4A) else Color(0xFFF3F2FC)
-    val nightBandColor = if (isDark) Color(0xFF14112B) else Color(0xFFD7D2FA)
+    val trackColor = MaterialTheme.colorScheme.surfaceVariant
+    val nightBandColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
     val gridColor = DaySpaceTheme.colors.divider.copy(alpha = 0.55f)
 
     Surface(

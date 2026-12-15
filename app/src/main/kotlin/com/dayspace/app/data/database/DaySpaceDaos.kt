@@ -23,6 +23,9 @@ interface TaskDao {
     @Query("DELETE FROM tasks WHERE id = :id")
     suspend fun deleteById(id: Long)
 
+    @Query("UPDATE tasks SET focusMinutes = focusMinutes + :addedMinutes, updatedAt = :updatedAt WHERE id = :taskId")
+    suspend fun addFocusMinutes(taskId: Long, addedMinutes: Int, updatedAt: Long)
+
     @Query("DELETE FROM tasks")
     suspend fun clearAll()
 }

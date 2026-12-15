@@ -14,7 +14,9 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                DailyReminderWorker.deliverReminder(context.applicationContext, type)
+                runCatching {
+                    DailyReminderWorker.deliverReminder(context.applicationContext, type)
+                }
             } finally {
                 pendingResult.finish()
             }

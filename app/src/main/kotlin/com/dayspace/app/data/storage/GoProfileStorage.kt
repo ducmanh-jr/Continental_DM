@@ -33,31 +33,35 @@ object GoProfileStorage {
             }
             val plain = String(cipher.doFinal(cipherBytes), Charsets.UTF_8)
             val json = JSONObject(plain)
-            GoUserProfile(
-                userTitle = json.optString("userTitle", "cậu chủ"),
-                focusField = json.optString("focusField", ""),
-                mainGoal = json.optString("mainGoal", ""),
-                wakeHour = json.optInt("wakeHour", 7),
-                sleepHour = json.optInt("sleepHour", 23),
-                peakHour = json.optInt("peakHour", 20),
-                lowEnergyHour = json.optInt("lowEnergyHour", 14),
-                weekendFocus = json.optString("weekendFocus", "")
-            )
+            fromJsonObject(json)
         }.getOrElse { GoUserProfile() }
     }
 
+    fun toJsonObject(profile: GoUserProfile): JSONObject = JSONObject().apply {
+        put("userTitle", profile.userTitle)
+        put("focusField", profile.focusField)
+        put("mainGoal", profile.mainGoal)
+        put("wakeHour", profile.wakeHour)
+        put("sleepHour", profile.sleepHour)
+        put("peakHour", profile.peakHour)
+        put("lowEnergyHour", profile.lowEnergyHour)
+        put("weekendFocus", profile.weekendFocus)
+    }
+
+    fun fromJsonObject(json: JSONObject): GoUserProfile = GoUserProfile(
+        userTitle = json.optString("userTitle", "cậu chủ"),
+        focusField = json.optString("focusField", ""),
+        mainGoal = json.optString("mainGoal", ""),
+        wakeHour = json.optInt("wakeHour", 7),
+        sleepHour = json.optInt("sleepHour", 23),
+        peakHour = json.optInt("peakHour", 20),
+        lowEnergyHour = json.optInt("lowEnergyHour", 14),
+        weekendFocus = json.optString("weekendFocus", "")
+    )
+
     fun save(context: Context, profile: GoUserProfile) {
         runCatching {
-            val payload = JSONObject().apply {
-                put("userTitle", profile.userTitle)
-                put("focusField", profile.focusField)
-                put("mainGoal", profile.mainGoal)
-                put("wakeHour", profile.wakeHour)
-                put("sleepHour", profile.sleepHour)
-                put("peakHour", profile.peakHour)
-                put("lowEnergyHour", profile.lowEnergyHour)
-                put("weekendFocus", profile.weekendFocus)
-            }.toString()
+            val payload = toJsonObject(profile).toString()
 
             val cipher = Cipher.getInstance(TRANSFORMATION).apply {
                 init(Cipher.ENCRYPT_MODE, getOrCreateKey())
@@ -74,6 +78,13 @@ object GoProfileStorage {
                 tmp.copyTo(file, overwrite = true)
                 tmp.delete()
             }
+        }.getOrElse { }
+    }
+
+    fun clear(context: Context) {
+        runCatching {
+            File(context.filesDir, FILE_NAME).delete()
+            File(context.filesDir, "$FILE_NAME.tmp").delete()
         }
     }
 

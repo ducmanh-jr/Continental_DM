@@ -57,6 +57,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -1059,26 +1060,26 @@ private fun InlineAiShareWebViewCard(
     isEnglish: Boolean,
     onTouchActive: (Boolean) -> Unit = {}
 ) {
-    val isDark = false
-    val bgArgb = android.graphics.Color.WHITE
-    val bgHex = "#FFFFFF"
-    val surfaceHex = "#FFFFFF"
-    val borderHex = "#E5E7EB"
-    val textHex = "#111827"
-    val accentHex = "#2563EB"
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val bgArgb = if (isDark) android.graphics.Color.parseColor("#121212") else android.graphics.Color.WHITE
+    val bgHex = if (isDark) "#121212" else "#FFFFFF"
+    val surfaceHex = if (isDark) "#1E1E1E" else "#FFFFFF"
+    val borderHex = if (isDark) "#333333" else "#E5E7EB"
+    val textHex = if (isDark) "#F5F5F5" else "#111827"
+    val accentHex = if (isDark) "#479EF5" else "#2563EB"
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
-    var loadProgress by remember(url) { mutableStateOf(15) }
+    var loadProgress by remember(url) { mutableIntStateOf(15) }
     var loadError by remember(url) { mutableStateOf<String?>(null) }
     var isExpanded by remember(url) { mutableStateOf(false) }
     var showFullscreen by remember(url) { mutableStateOf(false) }
     var isHoldGestureActive by remember(url) { mutableStateOf(false) }
-    var holdDragX by remember(url) { mutableStateOf(0f) }
+    var holdDragX by remember(url) { mutableFloatStateOf(0f) }
     val cardHeight = if (isExpanded) 560.dp else 300.dp
 
     Surface(
         shape = RoundedCornerShape(12.dp),
-        color = Color.White,
+        color = MaterialTheme.colorScheme.surface,
         modifier = Modifier
             .fillMaxWidth()
             .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(12.dp))
@@ -1157,9 +1158,10 @@ private fun InlineAiShareWebViewCard(
                     )
                 }
 
-                if (loadError != null) {
+                val currentError = loadError
+                if (currentError != null) {
                     CompileErrorNoticeCard(
-                        message = loadError!!,
+                        message = currentError,
                         isEnglish = isEnglish,
                         modifier = Modifier.padding(10.dp)
                     )
@@ -1168,27 +1170,25 @@ private fun InlineAiShareWebViewCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(cardHeight),
+                        onRelease = { wv ->
+                            wv.stopLoading()
+                            wv.removeJavascriptInterface("CdmReaderBridge")
+                            wv.destroy()
+                        },
                         factory = { ctx ->
                             WebView(ctx).apply {
                                 setLayerType(View.LAYER_TYPE_HARDWARE, null)
                                 setBackgroundColor(bgArgb)
                                 settings.javaScriptEnabled = true
                                 settings.domStorageEnabled = true
+                                settings.allowFileAccess = false
+                                settings.allowContentAccess = false
                                 settings.loadsImagesAutomatically = false
                                 settings.blockNetworkImage = true
                                 settings.useWideViewPort = false
                                 settings.loadWithOverviewMode = false
                                 settings.cacheMode = WebSettings.LOAD_DEFAULT
                                 overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-                            addJavascriptInterface(
-                                object {
-                                    @JavascriptInterface
-                                    fun onCompileError(reason: String) {
-                                        post { loadError = reason }
-                                    }
-                                },
-                                "CdmReaderBridge"
-                            )
                                 isLongClickable = false
                                 isHapticFeedbackEnabled = false
                                 setOnLongClickListener { true }
@@ -1328,16 +1328,16 @@ private fun AiShareWebViewDialog(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    var loadProgress by remember { mutableStateOf(15) }
+    var loadProgress by remember { mutableIntStateOf(15) }
     var loadError by remember { mutableStateOf<String?>(null) }
 
-    val isDark = false
-    val bgArgb = android.graphics.Color.WHITE
-    val bgHex = "#FFFFFF"
-    val surfaceHex = "#FFFFFF"
-    val borderHex = "#E5E7EB"
-    val textHex = "#111827"
-    val accentHex = "#2563EB"
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val bgArgb = if (isDark) android.graphics.Color.parseColor("#121212") else android.graphics.Color.WHITE
+    val bgHex = if (isDark) "#121212" else "#FFFFFF"
+    val surfaceHex = if (isDark) "#1E1E1E" else "#FFFFFF"
+    val borderHex = if (isDark) "#333333" else "#E5E7EB"
+    val textHex = if (isDark) "#F5F5F5" else "#111827"
+    val accentHex = if (isDark) "#479EF5" else "#2563EB"
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -1381,7 +1381,8 @@ private fun AiShareWebViewDialog(
                     )
                 }
 
-                if (loadError != null) {
+                val currentError = loadError
+                if (currentError != null) {
                     Surface(
                         color = MaterialTheme.colorScheme.error.copy(alpha = 0.08f),
                         modifier = Modifier
@@ -1391,7 +1392,7 @@ private fun AiShareWebViewDialog(
                         shape = RoundedCornerShape(12.dp)
                     ) {
                         Text(
-                            text = loadError!!,
+                            text = currentError,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier.padding(12.dp)
@@ -1401,11 +1402,18 @@ private fun AiShareWebViewDialog(
 
                 AndroidView(
                     modifier = Modifier.fillMaxSize(),
+                    onRelease = { wv ->
+                        wv.stopLoading()
+                        wv.removeJavascriptInterface("CdmReaderBridge")
+                        wv.destroy()
+                    },
                     factory = { ctx ->
                         WebView(ctx).apply {
                             setBackgroundColor(bgArgb)
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
+                            settings.allowFileAccess = false
+                            settings.allowContentAccess = false
                             settings.loadsImagesAutomatically = true
                             settings.useWideViewPort = true
                             settings.loadWithOverviewMode = true

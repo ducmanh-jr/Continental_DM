@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +52,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -100,6 +102,7 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -114,7 +117,8 @@ private enum class HourlyChartMode {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PhoneUsageContent(
-    isEnglish: Boolean
+    isEnglish: Boolean,
+    onStartQuickFocus: (Int) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -222,6 +226,73 @@ fun PhoneUsageContent(
                     summary = data,
                     isEnglish = isEnglish
                 )
+            }
+
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            0.8.dp,
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
+                            RoundedCornerShape(18.dp)
+                        )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Timer,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = if (isEnglish) "Reclaim attention gently" else "Chuyển hóa sự chú ý ngay",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = DaySpaceTheme.colors.textPrimary
+                            )
+                            Text(
+                                text = if (isEnglish) {
+                                    "Turn awareness into a calm focus block."
+                                } else {
+                                    "Chuyển nhận thức thành một nhịp Deep Work nhẹ nhàng."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = DaySpaceTheme.colors.textSecondary
+                            )
+                        }
+                        Button(
+                            onClick = { onStartQuickFocus(10) },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                text = if (isEnglish) "10m Focus" else "10p Deep Work",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = { onStartQuickFocus(25) },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Text(
+                                text = if (isEnglish) "25m" else "25p",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                    }
+                }
             }
 
             item {
@@ -654,7 +725,7 @@ private fun DailyUsageDonutSummaryCard(
                 )
                 val peakText = summary.peakHour?.let { h ->
                     val endH = (h + 1) % 24
-                    String.format("%02d:00–%02d:00", h, endH)
+                    String.format(Locale.US, "%02d:00–%02d:00", h, endH)
                 } ?: "--:--"
                 SummaryMetricItem(
                     icon = Icons.Filled.Schedule,
@@ -1001,7 +1072,7 @@ private fun HourlyChartCard(
                 val detailText = selectedHour?.let { h ->
                     val bucket = (h - 6 + 24) % 24
                     val mins = (summary.hourlyMillis.getOrNull(bucket) ?: 0L) / 60_000L
-                    if (isEnglish) String.format("%02d:00 · %dm", h, mins) else String.format("%02d:00 · %dp", h, mins)
+                    if (isEnglish) String.format(Locale.US, "%02d:00 · %dm", h, mins) else String.format(Locale.US, "%02d:00 · %dp", h, mins)
                 } ?: if (isEnglish) "Tap to inspect" else "Chạm để xem"
                 Text(
                     text = detailText,
