@@ -115,6 +115,7 @@ import androidx.core.content.FileProvider
 import coil3.compose.AsyncImage
 import com.dayspace.app.R
 import com.dayspace.app.data.database.CalendarEventEntity
+import com.dayspace.app.data.database.CollectionImageEntity
 import com.dayspace.app.data.database.DailyJournalEntity
 import com.dayspace.app.data.database.ExpenseEntity
 import com.dayspace.app.data.database.FeedPostEntity
@@ -122,6 +123,7 @@ import com.dayspace.app.data.database.GoalEntity
 import com.dayspace.app.data.database.HabitEntity
 import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
+import com.dayspace.app.data.repository.DaySpaceRepository
 import com.dayspace.app.data.storage.ImageCropSpec
 import com.dayspace.app.data.usage.ChatGptImportResult
 import com.dayspace.app.data.usage.ChatGptShareImporter
@@ -2234,6 +2236,17 @@ private fun SingleFileCropSheet(
     }
 }
 
+private data class GlobalSearchBundle(
+    val totalMatches: Int = 0,
+    val posts: List<FeedPostEntity> = emptyList(),
+    val tasks: List<TaskEntity> = emptyList(),
+    val journals: List<DailyJournalEntity> = emptyList(),
+    val notes: List<NoteEntity> = emptyList(),
+    val goals: List<GoalEntity> = emptyList(),
+    val expenses: List<ExpenseEntity> = emptyList(),
+    val images: List<CollectionImageEntity> = emptyList()
+)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GlobalSearchOverlay(
@@ -2247,97 +2260,40 @@ fun GlobalSearchOverlay(
     onSaveTask: (TaskEntity) -> Unit = {},
     onSaveGoal: (GoalEntity) -> Unit = {},
     onSaveNote: (NoteEntity) -> Unit = {},
-    onSaveExpense: (ExpenseEntity) -> Unit = {}
+    onSaveExpense: (ExpenseEntity) -> Unit = {},
+    onExecuteSearch: (suspend (String) -> DaySpaceRepository.GlobalSearchResult)? = null
 ) {
     val isEn = state.isEnglish
     val q = state.searchQuery.trim()
-    var inspectingTask by remember { mutableStateOf<TaskEntity?>(null) }
-    var inspectingNote by remember { mutableStateOf<NoteEntity?>(null) }
-    var inspectingGoal by remember { mutableStateOf<GoalEntity?>(null) }
-    var inspectingExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
-    var inspectingImagePath by remember { mutableStateOf<Pair<String, String>?>(null) }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .statusBarsPadding()
+    val searchBundle by androidx.compose.runtime.produceState(
+        initialValue = GlobalSearchBundle(),
+        q,
+        state.feedPosts,
+        state.tasks,
+        state.journals,
+        state.notes,
+        state.goals,
+        state.expenses,
+        state.collectionImages
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onClose) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (isEn) "Close search" else "Đóng tìm kiếm")
-            }
-            OutlinedTextField(
-                value = state.searchQuery,
-                onValueChange = onQueryChange,
-                placeholder = {
-                    Text(if (isEn) "Search tasks, journals, notes, photos..." else "Tìm công việc, nhật ký, ghi chú, ảnh...")
-                },
-                trailingIcon = {
-                    if (state.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }) {
-                            Icon(Icons.Filled.Close, contentDescription = if (isEn) "Clear" else "Xóa")
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.weight(1f)
-            )
-        }
-        HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
-
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 32.dp)
-        ) {
-            if (q.isEmpty()) {
-                item(key = "search_empty_hint") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 20.dp, vertical = 28.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = if (isEn) "Command Palette & Global Search" else "Tìm kiếm & Lệnh lọc nhanh (Command Palette)",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = DaySpaceTheme.colors.textPrimary
-                        )
-                        DaySpaceLottieAnimation(
-                            rawRes = R.raw.lottie_empty_space,
-                            size = 74.dp
-                        )
-                        Text(
-                            text = if (isEn) {
-                                "${state.tasks.size} tasks · ${state.journals.size} journals · ${state.goals.size} goals · ${state.notes.size} notes · ${state.collectionImages.size} photos"
-                            } else {
-                                "${state.tasks.size} công việc · ${state.journals.size} nhật ký · ${state.goals.size} mục tiêu · ${state.notes.size} ghi chú · ${state.collectionImages.size} ảnh"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = DaySpaceTheme.colors.textSecondary
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            listOf("@code", "@task is:todo", "@link", "@journal", "is:starred", "#bug").forEach { cmd ->
-                                FilterChip(
-                                    selected = false,
-                                    onClick = { onQueryChange("$cmd ") },
-                                    label = { Text(cmd, fontFamily = FontFamily.Monospace) }
-                                )
-                            }
-                        }
-                    }
-                }
+        if (q.isEmpty()) {
+            value = GlobalSearchBundle()
+        } else {
+            kotlinx.coroutines.delay(180L)
+            if (onExecuteSearch != null) {
+                val res = onExecuteSearch(q)
+                value = GlobalSearchBundle(
+                    totalMatches = res.totalMatches,
+                    posts = res.posts,
+                    tasks = res.tasks,
+                    journals = res.journals,
+                    notes = res.notes,
+                    goals = res.goals,
+                    expenses = res.expenses,
+                    images = res.images
+                )
             } else {
+            value = withContext(Dispatchers.Default) {
                 val parsed = parseSearchQuery(q)
                 val includePosts = parsed.scope == null || parsed.scope == SearchEntityScope.POST || parsed.scope == SearchEntityScope.LINK
                 val includeTasks = parsed.scope == null || parsed.scope == SearchEntityScope.TASK || parsed.scope == SearchEntityScope.LINK
@@ -2420,8 +2376,117 @@ fun GlobalSearchOverlay(
                             matchesSearchTags(img.tags, hay, parsed.tags)
                     }
                 }
-                val totalMatches = matchedPosts.size + matchedTasks.size + matchedJournals.size +
+                val total = matchedPosts.size + matchedTasks.size + matchedJournals.size +
                     matchedNotes.size + matchedGoals.size + matchedExpenses.size + matchedImages.size
+                GlobalSearchBundle(
+                    totalMatches = total,
+                    posts = matchedPosts.take(40),
+                    tasks = matchedTasks.take(40),
+                    journals = matchedJournals.take(40),
+                    notes = matchedNotes.take(40),
+                    goals = matchedGoals.take(40),
+                    expenses = matchedExpenses.take(40),
+                    images = matchedImages.take(40)
+                )
+            }
+            }
+        }
+    }
+    var inspectingTask by remember { mutableStateOf<TaskEntity?>(null) }
+    var inspectingNote by remember { mutableStateOf<NoteEntity?>(null) }
+    var inspectingGoal by remember { mutableStateOf<GoalEntity?>(null) }
+    var inspectingExpense by remember { mutableStateOf<ExpenseEntity?>(null) }
+    var inspectingImagePath by remember { mutableStateOf<Pair<String, String>?>(null) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(onClick = onClose) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = if (isEn) "Close search" else "Đóng tìm kiếm")
+            }
+            OutlinedTextField(
+                value = state.searchQuery,
+                onValueChange = onQueryChange,
+                placeholder = {
+                    Text(if (isEn) "Search tasks, journals, notes, photos..." else "Tìm công việc, nhật ký, ghi chú, ảnh...")
+                },
+                trailingIcon = {
+                    if (state.searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onQueryChange("") }) {
+                            Icon(Icons.Filled.Close, contentDescription = if (isEn) "Clear" else "Xóa")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.weight(1f)
+            )
+        }
+        HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 32.dp)
+        ) {
+            if (q.isEmpty()) {
+                item(key = "search_empty_hint") {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 28.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = if (isEn) "Command Palette & Global Search" else "Tìm kiếm & Lệnh lọc nhanh (Command Palette)",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = DaySpaceTheme.colors.textPrimary
+                        )
+                        DaySpaceLottieAnimation(
+                            rawRes = R.raw.lottie_empty_space,
+                            size = 74.dp
+                        )
+                        Text(
+                            text = if (isEn) {
+                                "${state.tasks.size} tasks · ${state.journals.size} journals · ${state.goals.size} goals · ${state.effectiveNotesCount} notes · ${state.effectivePhotosCount} photos"
+                            } else {
+                                "${state.tasks.size} công việc · ${state.journals.size} nhật ký · ${state.goals.size} mục tiêu · ${state.effectiveNotesCount} ghi chú · ${state.effectivePhotosCount} ảnh"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = DaySpaceTheme.colors.textSecondary
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf("@code", "@task is:todo", "@link", "@journal", "is:starred", "#bug").forEach { cmd ->
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { onQueryChange("$cmd ") },
+                                    label = { Text(cmd, fontFamily = FontFamily.Monospace) }
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                val matchedPosts = searchBundle.posts
+                val matchedTasks = searchBundle.tasks
+                val matchedJournals = searchBundle.journals
+                val matchedNotes = searchBundle.notes
+                val matchedGoals = searchBundle.goals
+                val matchedExpenses = searchBundle.expenses
+                val matchedImages = searchBundle.images
+                val totalMatches = searchBundle.totalMatches
 
                 if (totalMatches == 0) {
                     item(key = "search_no_match") {

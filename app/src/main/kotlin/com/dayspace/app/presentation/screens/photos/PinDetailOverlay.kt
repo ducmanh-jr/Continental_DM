@@ -355,6 +355,7 @@ fun PinDetailOverlay(
                             path = pin.localFilePath,
                             contentDescription = pin.title,
                             contentScale = ContentScale.Fit,
+                            targetSizePx = 0,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(detailRatio)

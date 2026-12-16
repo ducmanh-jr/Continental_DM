@@ -1,0 +1,14 @@
+# ART Baseline Profile for Continental DM (startup, hot Compose screens, DB/FTS, Coil 3)
+HSPLcom/dayspace/app/DaySpaceApplication;-><init>()V
+HSPLcom/dayspace/app/DaySpaceApplication;->newImageLoader(Landroid/content/Context;)Lcoil3/ImageLoader;
+Lcom/dayspace/app/DaySpaceApplication;
+Lcom/dayspace/app/MainActivity;
+Lcom/dayspace/app/MainActivity*;
+Lcom/dayspace/app/presentation/**;
+Lcom/dayspace/app/data/**;
+Lcom/dayspace/app/domain/**;
+Lcom/dayspace/app/ui/**;
+Lcoil3/**;
+Landroidx/room/**;
+Landroidx/compose/runtime/**;
+Landroidx/compose/foundation/lazy/**;

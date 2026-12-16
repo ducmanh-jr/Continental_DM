@@ -159,26 +159,34 @@ fun NotebookBookScreen(
     val availableLineWidthPx = remember(configuration.screenWidthDp, density) {
         with(density) { (configuration.screenWidthDp.dp - 92.dp).toPx().roundToInt().coerceAtLeast(120) }
     }
-    val pages = remember(entries, hasTrailingBlankPage, isEnglish, availableLineWidthPx) {
+    val lineWrapCache = remember(availableLineWidthPx) {
+        object : LinkedHashMap<String, List<String>>(256, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<String>>?): Boolean =
+                size > 2000
+        }
+    }
+    val pages = remember(entries, hasTrailingBlankPage, isEnglish, availableLineWidthPx, lineWrapCache) {
         NotebookPaginator.paginate(
             entries = entries,
             isEnglish = isEnglish,
             hasTrailingBlankPage = hasTrailingBlankPage,
             lineWrapper = { text, isBold ->
-                val layout = textMeasurer.measure(
-                    text = text,
-                    style = TextStyle(
-                        fontSize = 13.5.sp,
-                        fontWeight = if (isBold) FontWeight.Bold else FontWeight.Normal,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false)
-                    ),
-                    constraints = Constraints(maxWidth = availableLineWidthPx)
-                )
-                (0 until layout.lineCount).map { lineIdx ->
-                    val start = layout.getLineStart(lineIdx)
-                    val end = layout.getLineEnd(lineIdx, visibleEnd = true)
-                    text.substring(start, end).trimEnd()
-                }.filter { it.isNotEmpty() }.ifEmpty { listOf(text) }
+                lineWrapCache.getOrPut("$isBold|$text") {
+                    val layout = textMeasurer.measure(
+                        text = text,
+                        style = TextStyle(
+                            fontSize = 13.5.sp,
+                            fontWeight = if (isBold) FontWeight.Bold else FontWeight.Normal,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false)
+                        ),
+                        constraints = Constraints(maxWidth = availableLineWidthPx)
+                    )
+                    (0 until layout.lineCount).map { lineIdx ->
+                        val start = layout.getLineStart(lineIdx)
+                        val end = layout.getLineEnd(lineIdx, visibleEnd = true)
+                        text.substring(start, end).trimEnd()
+                    }.filter { it.isNotEmpty() }.ifEmpty { listOf(text) }
+                }
             }
         )
     }

@@ -41,7 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -76,7 +76,6 @@ import com.dayspace.app.domain.model.formatUsageDuration
 import com.dayspace.app.presentation.DaySpaceUiState
 import com.dayspace.app.ui.components.StaggeredItemReveal
 import com.dayspace.app.ui.theme.DaySpaceTheme
-import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -97,12 +96,12 @@ fun SpaceOverviewContent(
     onOpenJournalToday: () -> Unit,
     onOpenJournal: (DailyJournalEntity) -> Unit = {},
     onToggleTaskDone: (TaskEntity) -> Unit = {},
-    onOpenSearch: () -> Unit = {}
+    onOpenSearch: () -> Unit = {},
+    isVisible: Boolean = true
 ) {
     val isEn = state.isEnglish
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val scope = rememberCoroutineScope()
     val zoneId = remember { ZoneId.systemDefault() }
     val today = remember { LocalDate.now() }
     val currentMonth = remember { YearMonth.now() }
@@ -125,21 +124,27 @@ fun SpaceOverviewContent(
     var selectedDayOffset by remember { mutableIntStateOf(0) } // 0 = today, -5..+1
     var hasUsagePerm by remember { mutableStateOf(PhoneUsageRepository.hasUsageStatsPermission(context)) }
     var weeklyUsage by remember { mutableStateOf<WeeklyUsageSummary?>(null) }
+    var resumeTrigger by remember { mutableIntStateOf(0) }
+    val currentIsVisible by rememberUpdatedState(isVisible)
 
-    fun loadUsageIfAllowed() {
+    LaunchedEffect(isVisible, selectedRange, resumeTrigger, isEn) {
+        if (!isVisible) return@LaunchedEffect
         val granted = PhoneUsageRepository.hasUsageStatsPermission(context)
         hasUsagePerm = granted
-        if (granted) {
-            scope.launch {
-                weeklyUsage = PhoneUsageRepository.loadWeeklyUsage(context, isEnglish = isEn)
-            }
-        }
+        if (!granted) return@LaunchedEffect
+        kotlinx.coroutines.delay(220L)
+        val neededDays = if (selectedRange == SpaceRangeTab.MONTH) 30 else 7
+        weeklyUsage = PhoneUsageRepository.loadWeeklyUsage(
+            context = context,
+            isEnglish = isEn,
+            maxDays = neededDays
+        )
     }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                loadUsageIfAllowed()
+            if (event == Lifecycle.Event.ON_RESUME && currentIsVisible) {
+                resumeTrigger += 1
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)

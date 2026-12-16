@@ -28,6 +28,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -124,6 +128,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private val FILES_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private val FILES_SHORT_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM")
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun FilesScreen(
@@ -145,7 +152,9 @@ fun FilesScreen(
     onStartQuickFocus: (Int) -> Unit = {},
     onCopyDailyStandup: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isSpaceOverviewVisible: Boolean = true,
+    onLoadMoreNotes: () -> Unit = {}
 ) {
     var sortAsc by remember { mutableStateOf(false) }
     var taskFilter by remember { mutableStateOf("ALL") }
@@ -246,22 +255,25 @@ fun FilesScreen(
                     onOpenJournalToday = onOpenJournalToday,
                     onOpenJournal = onOpenJournal,
                     onToggleTaskDone = onToggleTaskDone,
-                    onOpenSearch = onOpenSearch
+                    onOpenSearch = onOpenSearch,
+                    isVisible = isSpaceOverviewVisible
                 )
             }
 
             UtilityFolderType.TASKS -> {
-                val filteredTasks = state.tasks
-                    .filter {
-                        when (taskFilter) {
-                            "TODO" -> it.status != TaskStatus.DONE.name && it.status != TaskStatus.FAILED.name
-                            "DONE" -> it.status == TaskStatus.DONE.name
-                            "FAILED" -> it.status == TaskStatus.FAILED.name
-                            "IMPORTANT" -> it.isImportant
-                            else -> true
+                val filteredTasks = remember(state.tasks, taskFilter, sortAsc) {
+                    state.tasks
+                        .filter {
+                            when (taskFilter) {
+                                "TODO" -> it.status != TaskStatus.DONE.name && it.status != TaskStatus.FAILED.name
+                                "DONE" -> it.status == TaskStatus.DONE.name
+                                "FAILED" -> it.status == TaskStatus.FAILED.name
+                                "IMPORTANT" -> it.isImportant
+                                else -> true
+                            }
                         }
-                    }
-                    .let { list -> if (sortAsc) list.sortedBy { it.title.lowercase() } else list }
+                        .let { list -> if (sortAsc) list.sortedBy { it.title.lowercase() } else list }
+                }
 
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -425,10 +437,12 @@ fun FilesScreen(
                         HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
                     }
                     items(filteredJournals, key = { it.id }) { j ->
-                        val timeStr = Instant.ofEpochMilli(j.createdAt)
-                            .atZone(ZoneId.systemDefault())
-                            .toLocalTime()
-                            .format(DateTimeFormatter.ofPattern("HH:mm"))
+                        val timeStr = remember(j.createdAt) {
+                            Instant.ofEpochMilli(j.createdAt)
+                                .atZone(ZoneId.systemDefault())
+                                .toLocalTime()
+                                .format(FILES_TIME_FORMATTER)
+                        }
                         OneDriveFileRow(
                             title = if (isEn) "Journal ${j.dateKey} · $timeStr" else "Nhật ký ${j.dateKey} · $timeStr",
                             subtitle = j.completedSummary.ifBlank { j.freeNotes.ifBlank { if (isEn) "Tap to view or edit" else "Chạm để xem hoặc chỉnh sửa" } },
@@ -839,9 +853,9 @@ fun FilesScreen(
                         }
                     } else {
                         items(filteredExpenses, key = { it.id }) { exp ->
-                            val dateStr = remember(exp.dateMillis) {
+                            val dateStr = remember(exp.dateMillis, zoneId) {
                                 Instant.ofEpochMilli(exp.dateMillis).atZone(zoneId).toLocalDate()
-                                    .format(DateTimeFormatter.ofPattern("dd/MM"))
+                                    .format(FILES_SHORT_DATE_FORMATTER)
                             }
                             SwipeToDeleteContainer(
                                 onDelete = {
@@ -908,7 +922,19 @@ fun FilesScreen(
                     }
                 }.let { list -> if (sortAsc) list.sortedBy { it.title.lowercase() } else list }
 
+                val snippetsListState = rememberLazyListState()
+                LaunchedEffect(snippetsListState, filteredSnippets.size, state.hasMoreNotes) {
+                    snapshotFlow {
+                        val lastVisible = snippetsListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                        filteredSnippets.isNotEmpty() && lastVisible >= (filteredSnippets.size - 8).coerceAtLeast(0)
+                    }
+                        .distinctUntilChanged()
+                        .collect { nearEnd ->
+                            if (nearEnd && state.hasMoreNotes) onLoadMoreNotes()
+                        }
+                }
                 LazyColumn(
+                    state = snippetsListState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
@@ -976,6 +1002,27 @@ fun FilesScreen(
                             }
                         }
                     }
+                    if (state.hasMoreNotes) {
+                        item(key = "snippets_load_more") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onLoadMoreNotes() }
+                                    .padding(vertical = 14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isEn) {
+                                        "Load older notes (${state.notes.size}/${state.effectiveNotesCount})"
+                                    } else {
+                                        "Tải thêm ghi chú cũ hơn (${state.notes.size}/${state.effectiveNotesCount})"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1018,7 +1065,19 @@ fun FilesScreen(
                     UtilityFolderType.REMINDERS -> Icons.Filled.NotificationsActive
                     else -> Icons.Filled.Description
                 }
+                val notesListState = rememberLazyListState()
+                LaunchedEffect(notesListState, itemsList.size, state.hasMoreNotes) {
+                    snapshotFlow {
+                        val lastVisible = notesListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                        itemsList.isNotEmpty() && lastVisible >= (itemsList.size - 8).coerceAtLeast(0)
+                    }
+                        .distinctUntilChanged()
+                        .collect { nearEnd ->
+                            if (nearEnd && state.hasMoreNotes) onLoadMoreNotes()
+                        }
+                }
                 LazyColumn(
+                    state = notesListState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
@@ -1073,6 +1132,27 @@ fun FilesScreen(
                                     isStarred = note.isStarred,
                                     onClick = { editingNote = note },
                                     onMoreClick = { overflowNote = note }
+                                )
+                            }
+                        }
+                    }
+                    if (state.hasMoreNotes) {
+                        item(key = "notes_load_more") {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onLoadMoreNotes() }
+                                    .padding(vertical = 14.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (isEn) {
+                                        "Load older notes (${state.notes.size}/${state.effectiveNotesCount})"
+                                    } else {
+                                        "Tải thêm ghi chú cũ hơn (${state.notes.size}/${state.effectiveNotesCount})"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }

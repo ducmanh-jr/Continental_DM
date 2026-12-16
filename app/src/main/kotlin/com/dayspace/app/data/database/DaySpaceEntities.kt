@@ -2,6 +2,8 @@ package com.dayspace.app.data.database
 
 import androidx.room.Entity
 import androidx.room.ForeignKey
+import androidx.room.Fts4
+import androidx.room.FtsOptions
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.dayspace.app.domain.model.AppLanguage
@@ -12,7 +14,7 @@ import com.dayspace.app.domain.model.TaskStatus
 
 @Entity(
     tableName = "tasks",
-    indices = [Index("status"), Index("dueDate"), Index("priority")]
+    indices = [Index("status"), Index("dueDate"), Index("priority"), Index(value = ["isImportant", "updatedAt"])]
 )
 data class TaskEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -56,7 +58,7 @@ data class DailyJournalEntity(
 
 @Entity(
     tableName = "feed_posts",
-    indices = [Index("createdAt")]
+    indices = [Index("createdAt"), Index(value = ["spaceId", "createdAt"])]
 )
 data class FeedPostEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -69,7 +71,7 @@ data class FeedPostEntity(
 
 @Entity(
     tableName = "goals",
-    indices = [Index("scope"), Index("isStarred")]
+    indices = [Index("scope"), Index("isStarred"), Index(value = ["isStarred", "updatedAt"])]
 )
 data class GoalEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -109,7 +111,7 @@ data class HabitEntity(
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index("habitId"), Index(value = ["habitId", "dateKey"], unique = true)]
+    indices = [Index("habitId"), Index(value = ["habitId", "dateKey"], unique = true), Index("dateKey")]
 )
 data class HabitRecordEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -155,7 +157,7 @@ data class CollectionEntity(
             onDelete = ForeignKey.SET_NULL
         )
     ],
-    indices = [Index("collectionId"), Index("isFavorite")]
+    indices = [Index("collectionId"), Index("isFavorite"), Index("createdAt")]
 )
 data class CollectionImageEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -173,7 +175,7 @@ data class CollectionImageEntity(
 
 @Entity(
     tableName = "notes",
-    indices = [Index("folderName"), Index("noteType"), Index("isStarred")]
+    indices = [Index("folderName"), Index("noteType"), Index("isStarred"), Index(value = ["isTrashed", "isStarred", "updatedAt"])]
 )
 data class NoteEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -228,4 +230,61 @@ data class AppSettingsEntity(
     val inspirationContentMode: String = "BOTH", // QUOTES, REFLECTION, BOTH
     val inspirationSoundMode: String = "SOUND_VIBRATE", // SOUND_VIBRATE, VIBRATE_ONLY, SILENT
     val inspirationQuietHoursEnabled: Boolean = true
+)
+
+@Fts4(contentEntity = FeedPostEntity::class, tokenizer = FtsOptions.TOKENIZER_UNICODE61)
+@Entity(tableName = "feed_posts_fts")
+data class FeedPostFtsEntity(
+    val content: String
+)
+
+@Fts4(contentEntity = TaskEntity::class, tokenizer = FtsOptions.TOKENIZER_UNICODE61)
+@Entity(tableName = "tasks_fts")
+data class TaskFtsEntity(
+    val title: String,
+    val category: String,
+    val description: String,
+    val tags: String
+)
+
+@Fts4(contentEntity = DailyJournalEntity::class, tokenizer = FtsOptions.TOKENIZER_UNICODE61)
+@Entity(tableName = "daily_journals_fts")
+data class DailyJournalFtsEntity(
+    val dateKey: String,
+    val completedSummary: String,
+    val freeNotes: String,
+    val lessonsLearned: String,
+    val tomorrowGoal1: String
+)
+
+@Fts4(contentEntity = NoteEntity::class, tokenizer = FtsOptions.TOKENIZER_UNICODE61)
+@Entity(tableName = "notes_fts")
+data class NoteFtsEntity(
+    val title: String,
+    val content: String,
+    val tags: String,
+    val folderName: String
+)
+
+@Fts4(contentEntity = GoalEntity::class, tokenizer = FtsOptions.TOKENIZER_UNICODE61)
+@Entity(tableName = "goals_fts")
+data class GoalFtsEntity(
+    val title: String,
+    val description: String
+)
+
+@Fts4(contentEntity = ExpenseEntity::class, tokenizer = FtsOptions.TOKENIZER_UNICODE61)
+@Entity(tableName = "expenses_fts")
+data class ExpenseFtsEntity(
+    val title: String,
+    val category: String,
+    val note: String
+)
+
+@Fts4(contentEntity = CollectionImageEntity::class, tokenizer = FtsOptions.TOKENIZER_UNICODE61)
+@Entity(tableName = "collection_images_fts")
+data class CollectionImageFtsEntity(
+    val title: String,
+    val tags: String,
+    val description: String
 )

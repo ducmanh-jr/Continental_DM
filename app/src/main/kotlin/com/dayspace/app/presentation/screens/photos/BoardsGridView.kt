@@ -71,6 +71,22 @@ fun BoardsGridView(
     onUploadFolderClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val imagesByBoard = remember(allImages) {
+        val map = HashMap<Long, MutableList<CollectionImageEntity>>()
+        allImages.forEach { img ->
+            img.collectionId?.let { id -> map.getOrPut(id) { mutableListOf() }.add(img) }
+            if (img.extraCollectionIds.isNotBlank()) {
+                img.extraCollectionIds.split(",").forEach { token ->
+                    token.trim().toLongOrNull()?.let { id ->
+                        if (id != img.collectionId) {
+                            map.getOrPut(id) { mutableListOf() }.add(img)
+                        }
+                    }
+                }
+            }
+        }
+        map
+    }
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = modifier.fillMaxSize(),
@@ -79,9 +95,7 @@ fun BoardsGridView(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         items(collections, key = { "board_${it.id}" }) { board ->
-            val boardImages = remember(allImages, board.id) {
-                allImages.filter { it.belongsToBoard(board.id) }
-            }
+            val boardImages = imagesByBoard[board.id].orEmpty()
             BoardCollageCard(
                 board = board,
                 images = boardImages,
@@ -226,6 +240,7 @@ private fun BoardCollageCard(
                         path = images[0].localFilePath,
                         contentDescription = board.name,
                         contentScale = ContentScale.Crop,
+                        targetSizePx = 360,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -238,6 +253,7 @@ private fun BoardCollageCard(
                             path = images[0].localFilePath,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
+                            targetSizePx = 300,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
@@ -246,6 +262,7 @@ private fun BoardCollageCard(
                             path = images[1].localFilePath,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
+                            targetSizePx = 300,
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
@@ -261,6 +278,7 @@ private fun BoardCollageCard(
                             path = images[0].localFilePath,
                             contentDescription = null,
                             contentScale = ContentScale.Crop,
+                            targetSizePx = 300,
                             modifier = Modifier
                                 .weight(2f)
                                 .fillMaxHeight()
@@ -275,6 +293,7 @@ private fun BoardCollageCard(
                                 path = images[1].localFilePath,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
+                                targetSizePx = 240,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f)
@@ -283,6 +302,7 @@ private fun BoardCollageCard(
                                 path = images[2].localFilePath,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
+                                targetSizePx = 240,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .weight(1f)

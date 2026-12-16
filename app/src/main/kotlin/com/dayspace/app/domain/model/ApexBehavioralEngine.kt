@@ -245,13 +245,21 @@ object ApexBehavioralEngine {
         bonusXp: Int = 0,
         today: LocalDate = LocalDate.now(),
         focusMinutesToday: Int = 0,
-        bonusShields: Int = 0
+        bonusShields: Int = 0,
+        precomputedTodayMomentum: DailyMomentumSnapshot? = null
     ): CharacterProfileSnapshot {
         val completedTasks = tasks.count { it.status == TaskStatus.DONE.name }
         val completedGoals = goals.count { it.status == TaskStatus.DONE.name }
-        val habitCheckIns = habitRecords.count { it.completed }
+        var habitCheckIns = 0
+        val completedDatesByHabit = HashMap<Long, MutableSet<String>>()
+        habitRecords.forEach { rec ->
+            if (rec.completed) {
+                habitCheckIns++
+                completedDatesByHabit.getOrPut(rec.habitId) { HashSet() }.add(rec.dateKey)
+            }
+        }
         val maxHabitStreak = habits.maxOfOrNull { habit ->
-            val dates = habitRecords.filter { it.habitId == habit.id && it.completed }.map { it.dateKey }.toSet()
+            val dates = completedDatesByHabit[habit.id].orEmpty()
             EngagementEngine.computeHabitStreakWithFreeze(habit, dates, today, bonusShields).effectiveStreak
         } ?: 0
         val totalFocusMinutes = tasks.sumOf { it.focusMinutes } +
@@ -351,7 +359,7 @@ object ApexBehavioralEngine {
             }
         }
 
-        val todayMomentum = EngagementEngine.computeDailyMomentum(
+        val todayMomentum = precomputedTodayMomentum ?: EngagementEngine.computeDailyMomentum(
             tasks = tasks,
             habits = habits,
             habitRecords = habitRecords,
@@ -953,26 +961,26 @@ object ApexBehavioralEngine {
         sanctuaryBlooms: List<SanctuaryBloom>,
         today: LocalDate = LocalDate.now()
     ): Pair<Int, UlyssesPactStatus> {
-        val start = runCatching { LocalDate.parse(pact.startDateKey) }.getOrNull() ?: today
-        val end = runCatching { LocalDate.parse(pact.endDateKey) }.getOrNull() ?: today
-        fun inWindow(dateKey: String): Boolean {
-            val d = runCatching { LocalDate.parse(dateKey) }.getOrNull() ?: return false
-            return !d.isBefore(start) && !d.isAfter(end)
-        }
+        val startKey = pact.startDateKey
+        val endKey = pact.endDateKey
+        val end = runCatching { LocalDate.parse(endKey) }.getOrNull() ?: today
+        fun inWindow(dateKey: String): Boolean = dateKey.length >= 10 && dateKey >= startKey && dateKey <= endKey
 
         val currentCount = when (pact.type) {
             UlyssesPactType.STREAK_3D -> habitRecords
+                .asSequence()
                 .filter { it.completed && inWindow(it.dateKey) }
                 .map { it.dateKey }
                 .distinct()
-                .size
+                .count()
             UlyssesPactType.FLOW_3_SESSIONS -> sanctuaryBlooms
                 .count { it.completed && it.minutes > 0 && inWindow(it.dateKey) }
             UlyssesPactType.EVENING_CLOSURE_3D -> journals
+                .asSequence()
                 .filter { inWindow(it.dateKey) }
                 .map { it.dateKey }
                 .distinct()
-                .size
+                .count()
         }
 
         if (pact.status == UlyssesPactStatus.WON) {
@@ -996,26 +1004,37 @@ object ApexBehavioralEngine {
         zoneId: ZoneId = ZoneId.systemDefault()
     ): LifeHeatmapSummary {
         val safeDays = totalDays.coerceIn(7, 365)
-        val scoreByDate = mutableMapOf<String, Int>()
+        val startDay = today.minusDays((safeDays - 1).toLong())
+        val startKey = startDay.toString()
+        val todayKey = today.toString()
+        val cutoffMillis = startDay.atStartOfDay(zoneId).toInstant().toEpochMilli()
+        val scoreByDate = HashMap<String, Int>(safeDays)
         fun addScore(dateKey: String, delta: Int) {
             scoreByDate[dateKey] = (scoreByDate[dateKey] ?: 0) + delta
         }
 
-        tasks.filter { it.status == TaskStatus.DONE.name }.forEach { task ->
-            val d = Instant.ofEpochMilli(task.updatedAt).atZone(zoneId).toLocalDate().toString()
-            addScore(d, 2)
+        tasks.forEach { task ->
+            if (task.status == TaskStatus.DONE.name && task.updatedAt >= cutoffMillis) {
+                val d = Instant.ofEpochMilli(task.updatedAt).atZone(zoneId).toLocalDate().toString()
+                if (d >= startKey && d <= todayKey) addScore(d, 2)
+            }
         }
-        habitRecords.filter { it.completed }.forEach { rec ->
-            addScore(rec.dateKey, 1)
+        habitRecords.forEach { rec ->
+            if (rec.completed && rec.dateKey >= startKey && rec.dateKey <= todayKey) {
+                addScore(rec.dateKey, 1)
+            }
         }
         journals.forEach { j ->
-            addScore(j.dateKey, 2)
+            if (j.dateKey >= startKey && j.dateKey <= todayKey) {
+                addScore(j.dateKey, 2)
+            }
         }
-        sanctuaryBlooms.filter { it.completed && it.minutes > 0 }.forEach { b ->
-            addScore(b.dateKey, 2)
+        sanctuaryBlooms.forEach { b ->
+            if (b.completed && b.minutes > 0 && b.dateKey >= startKey && b.dateKey <= todayKey) {
+                addScore(b.dateKey, 2)
+            }
         }
 
-        val startDay = today.minusDays((safeDays - 1).toLong())
         val days = (0 until safeDays).map { offset ->
             val key = startDay.plusDays(offset.toLong()).toString()
             val raw = scoreByDate[key] ?: 0
@@ -1069,25 +1088,42 @@ object ApexBehavioralEngine {
     ): PhoenixRecoveryState? {
         val todayKey = today.toString()
         if (todayKey in recoveredDates) return null
+        val todayStartMs = today.atStartOfDay(zoneId).toInstant().toEpochMilli()
 
-        val activeDates = mutableSetOf<LocalDate>()
-        tasks.filter { it.status == TaskStatus.DONE.name }.forEach {
-            activeDates += Instant.ofEpochMilli(it.updatedAt).atZone(zoneId).toLocalDate()
-        }
-        habitRecords.filter { it.completed }.forEach { rec ->
-            runCatching { LocalDate.parse(rec.dateKey) }.getOrNull()?.let(activeDates::add)
-        }
-        journals.forEach { j ->
-            runCatching { LocalDate.parse(j.dateKey) }.getOrNull()?.let(activeDates::add)
-        }
-        sanctuaryBlooms.filter { it.completed && it.minutes > 0 }.forEach { b ->
-            runCatching { LocalDate.parse(b.dateKey) }.getOrNull()?.let(activeDates::add)
+        var maxPriorTaskMs = -1L
+        tasks.forEach { task ->
+            if (task.status == TaskStatus.DONE.name) {
+                if (task.updatedAt >= todayStartMs) return null
+                if (task.updatedAt > maxPriorTaskMs) maxPriorTaskMs = task.updatedAt
+            }
         }
 
-        val lastPriorActive = activeDates.filter { it.isBefore(today) }.maxOrNull() ?: return null
-        val gapDays = ChronoUnit.DAYS.between(lastPriorActive, today) - 1L
+        var maxPriorKey: String? = if (maxPriorTaskMs > 0L) {
+            Instant.ofEpochMilli(maxPriorTaskMs).atZone(zoneId).toLocalDate().toString()
+        } else null
+
+        fun checkDateKey(dateKey: String): Boolean {
+            if (dateKey.length < 10) return false
+            if (dateKey == todayKey) return true
+            if (dateKey < todayKey && (maxPriorKey == null || dateKey > maxPriorKey!!)) {
+                maxPriorKey = dateKey
+            }
+            return false
+        }
+
+        for (rec in habitRecords) {
+            if (rec.completed && checkDateKey(rec.dateKey)) return null
+        }
+        for (j in journals) {
+            if (checkDateKey(j.dateKey)) return null
+        }
+        for (b in sanctuaryBlooms) {
+            if (b.completed && b.minutes > 0 && checkDateKey(b.dateKey)) return null
+        }
+
+        val resolvedPrior = maxPriorKey?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
+        val gapDays = ChronoUnit.DAYS.between(resolvedPrior, today) - 1L
         if (gapDays < 2L) return null
-        if (today in activeDates) return null
 
         return PhoenixRecoveryState(
             inactiveDays = gapDays.toInt(),

@@ -105,6 +105,15 @@ private val INLINE_CODE_REGEX = Regex("`([^`\n]+)`")
 private val UNCLOSED_MD_LINK_REGEX = Regex("\\[[^\\]]*\\]\\([^\\)\\s]*$")
 private val EMPTY_MD_LINK_REGEX = Regex("\\[\\s*\\]\\(\\s*\\)")
 private val BROKEN_AI_SHARE_URL_REGEX = Regex("https?://(?:chatgpt\\.com|chat\\.openai\\.com|gemini\\.google\\.com|g\\.co)/[^\\s]*", RegexOption.IGNORE_CASE)
+private val LEADING_BULLET_REGEX = Regex("^\\s*\\*\\s+")
+private val DOUBLE_STAR_REGEX = Regex("\\*\\*")
+private val MD_TABLE_SEP_REGEX = Regex("^\\|?[\\s:\\-|]+\\|?$")
+private val CODE_NUMBER_REGEX = Regex("""\b\d+(?:\.\d+)?\b""")
+private val CODE_IDENTIFIER_REGEX = Regex("""\b[A-Za-z_][A-Za-z0-9_]*\b""")
+private val CODE_ANNOTATION_REGEX = Regex("""@[A-Za-z_][A-Za-z0-9_]*""")
+private val CODE_STRING_REGEX = Regex(""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'""")
+private val CODE_COMMENT_REGEX = Regex("""//[^\n]*|/\*[\s\S]*?\*/|--[^\n]*|#[^\n]*""")
+private val ORDERED_LIST_ITEM_REGEX = Regex("^(\\d+\\.\\s+)(.+)$")
 
 /**
  * Validates Markdown syntax and returns a localized compilation error message if invalid.
@@ -148,8 +157,8 @@ fun validateMarkdownSyntax(text: String, isEnglish: Boolean): String? {
             }
         }
 
-        val cleanedForBold = line.replace("***", "").replace(Regex("^\\s*\\*\\s+"), "")
-        val boldPairs = Regex("\\*\\*").findAll(cleanedForBold).count()
+        val cleanedForBold = line.replace("***", "").replace(LEADING_BULLET_REGEX, "")
+        val boldPairs = DOUBLE_STAR_REGEX.findAll(cleanedForBold).count()
         if (boldPairs % 2 != 0) {
             return if (isEnglish) {
                 "Markdown compile error: Unclosed bold marker (**) on line $lineNo."
@@ -161,7 +170,7 @@ fun validateMarkdownSyntax(text: String, isEnglish: Boolean): String? {
         if (trimmed.startsWith("|") && i + 1 < lines.size) {
             val nextTrimmed = lines[i + 1].trim()
             val prevIsTable = i > 0 && lines[i - 1].trimStart().startsWith("|")
-            if (!prevIsTable && nextTrimmed.startsWith("|") && !nextTrimmed.matches(Regex("^\\|?[\\s:\\-|]+\\|?$"))) {
+            if (!prevIsTable && nextTrimmed.startsWith("|") && !nextTrimmed.matches(MD_TABLE_SEP_REGEX)) {
                 return if (isEnglish) {
                     "Markdown compile error: Missing or invalid table separator row (|---|) after line $lineNo."
                 } else {
@@ -316,12 +325,12 @@ fun highlightCodeSnippet(
         addStyle(SpanStyle(color = baseColor), 0, code.length)
 
         // Numbers
-        Regex("""\b\d+(?:\.\d+)?\b""").findAll(code).forEach { m ->
+        CODE_NUMBER_REGEX.findAll(code).forEach { m ->
             addStyle(SpanStyle(color = numberColor), m.range.first, m.range.last + 1)
         }
 
         // Keywords
-        Regex("""\b[A-Za-z_][A-Za-z0-9_]*\b""").findAll(code).forEach { m ->
+        CODE_IDENTIFIER_REGEX.findAll(code).forEach { m ->
             if (m.value in CODE_KEYWORDS) {
                 addStyle(
                     SpanStyle(color = keywordColor, fontWeight = FontWeight.Medium),
@@ -332,20 +341,20 @@ fun highlightCodeSnippet(
         }
 
         // Annotations / decorators
-        Regex("""@[A-Za-z_][A-Za-z0-9_]*""").findAll(code).forEach { m ->
+        CODE_ANNOTATION_REGEX.findAll(code).forEach { m ->
             addStyle(SpanStyle(color = annotationColor), m.range.first, m.range.last + 1)
         }
 
         // Strings (single & double quotes)
         val isJson = language.equals("json", ignoreCase = true)
-        Regex(""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'""").findAll(code).forEach { m ->
+        CODE_STRING_REGEX.findAll(code).forEach { m ->
             val tail = code.drop(m.range.last + 1).trimStart()
             val color = if (isJson && tail.startsWith(":")) jsonKeyColor else stringColor
             addStyle(SpanStyle(color = color), m.range.first, m.range.last + 1)
         }
 
         // Line & block comments (applied last so comments override keywords/strings)
-        Regex("""//[^\n]*|/\*[\s\S]*?\*/|--[^\n]*|#[^\n]*""").findAll(code).forEach { m ->
+        CODE_COMMENT_REGEX.findAll(code).forEach { m ->
             addStyle(SpanStyle(color = commentColor), m.range.first, m.range.last + 1)
         }
     }
@@ -788,7 +797,7 @@ fun MarkdownAndChatGptText(
     val blocks = remember(text) { parseMarkdownCodeBlocks(text) }
     val linkColor = MaterialTheme.colorScheme.primary
     val inlineCodeBg = DaySpaceTheme.colors.surfaceSubtle
-    val orderedListRegex = remember { Regex("^(\\d+\\.\\s+)(.+)$") }
+    val orderedListRegex = ORDERED_LIST_ITEM_REGEX
     val shareUrl = remember(text) { ChatGptShareImporter.extractShareUrl(text) }
     var isMarkdownExpanded by remember(text) { mutableStateOf(false) }
     val totalLineCount = remember(text) { text.lines().size }
@@ -875,7 +884,7 @@ fun MarkdownAndChatGptText(
                                 HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
                                 idx++
                             }
-                            trimmed.startsWith("|") && idx + 1 < lines.size && lines[idx + 1].trim().matches(Regex("^\\|?[\\s:\\-|]+\\|?$")) -> {
+                            trimmed.startsWith("|") && idx + 1 < lines.size && lines[idx + 1].trim().matches(MD_TABLE_SEP_REGEX) -> {
                                 // Markdown Table
                                 val tableRows = mutableListOf<List<String>>()
                                 tableRows += trimmed.trim('|').split("|").map { it.trim() }
@@ -1073,10 +1082,71 @@ private fun InlineAiShareWebViewCard(
     var loadError by remember(url) { mutableStateOf<String?>(null) }
     var isExpanded by remember(url) { mutableStateOf(false) }
     var showFullscreen by remember(url) { mutableStateOf(false) }
+    var webViewLoaded by remember(url) { mutableStateOf(false) }
     var isHoldGestureActive by remember(url) { mutableStateOf(false) }
     var holdDragX by remember(url) { mutableFloatStateOf(0f) }
     val cardHeight = if (isExpanded) 560.dp else 300.dp
 
+    if (!webViewLoaded) {
+        val hostLabel = remember(url) {
+            url.substringAfter("://", url).substringBefore("/").ifBlank { "AI Share" }
+        }
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(12.dp))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = if (isEnglish) "AI Shared Thread · $hostLabel" else "Cuộc trò chuyện AI · $hostLabel",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = url,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DaySpaceTheme.colors.textSecondary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isEnglish) "Load preview" else "Tải xem trước",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f))
+                            .clickable { webViewLoaded = true }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
+                    Text(
+                        text = if (isEnglish) "Open fullscreen" else "Mở toàn màn hình",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = DaySpaceTheme.colors.textSecondary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .border(0.75.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(8.dp))
+                            .clickable { showFullscreen = true }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
+                }
+            }
+        }
+    } else {
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -1309,6 +1379,7 @@ private fun InlineAiShareWebViewCard(
                 }
             }
         }
+    }
     }
 
     if (showFullscreen) {

@@ -1,6 +1,9 @@
 package com.dayspace.app.presentation.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -177,29 +180,40 @@ fun PlansScreen(
     val goalsListState = rememberLazyListState()
     val habitsListState = rememberLazyListState()
 
-    val daySummaries = remember(
+    val daySummaries by produceState(
+        initialValue = emptyMap(),
         state.calendarEvents,
         state.goals,
         state.tasks,
         state.habitRecords,
         zoneId
     ) {
-        buildCalendarDaySummaries(
-            events = state.calendarEvents,
-            goals = state.goals,
-            tasks = state.tasks,
-            habitRecords = state.habitRecords,
-            zoneId = zoneId
-        )
+        value = withContext(Dispatchers.Default) {
+            buildCalendarDaySummaries(
+                events = state.calendarEvents,
+                goals = state.goals,
+                tasks = state.tasks,
+                habitRecords = state.habitRecords,
+                zoneId = zoneId
+            )
+        }
     }
 
-    val spanBars = remember(state.goals, state.habits, state.calendarEvents, zoneId) {
-        buildCalendarSpanBars(
-            goals = state.goals,
-            habits = state.habits,
-            events = state.calendarEvents,
-            zoneId = zoneId
-        )
+    val spanBars by produceState(
+        initialValue = emptyList(),
+        state.goals,
+        state.habits,
+        state.calendarEvents,
+        zoneId
+    ) {
+        value = withContext(Dispatchers.Default) {
+            buildCalendarSpanBars(
+                goals = state.goals,
+                habits = state.habits,
+                events = state.calendarEvents,
+                zoneId = zoneId
+            )
+        }
     }
 
     val sortedGoals = remember(state.goals, goalScopeFilter) {

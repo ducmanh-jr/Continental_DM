@@ -191,8 +191,11 @@ data class ParsedSearchQuery(
         get() = scope != null || tags.isNotEmpty() || status != null || onlyStarred
 }
 
+private val SEARCH_WHITESPACE_REGEX = Regex("\\s+")
+private val FTS_TOKEN_REGEX = Regex("[\\p{L}\\p{N}]+")
+
 fun parseSearchQuery(raw: String): ParsedSearchQuery {
-    val tokens = raw.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    val tokens = raw.trim().split(SEARCH_WHITESPACE_REGEX).filter { it.isNotBlank() }
     var scope: SearchEntityScope? = null
     var status: SearchStatusScope? = null
     var onlyStarred = false
@@ -246,6 +249,35 @@ fun matchesSearchTags(tagsField: String, extraText: String, requiredTags: List<S
         tagsField.contains(tag, ignoreCase = true) ||
             extraText.contains("#$tag", ignoreCase = true)
     }
+}
+
+fun buildFtsMatchQuery(freeTerms: List<String>, tags: List<String> = emptyList()): String? {
+    val source = (freeTerms + tags)
+    if (source.isEmpty()) return null
+    val tokens = LinkedHashSet<String>()
+    for (raw in source) {
+        for (match in FTS_TOKEN_REGEX.findAll(raw)) {
+            val cleaned = match.value.lowercase()
+            if (cleaned.isNotEmpty()) {
+                tokens += cleaned
+                if (tokens.size >= 10) break
+            }
+        }
+        if (tokens.size >= 10) break
+    }
+    if (tokens.isEmpty()) return null
+    return tokens.joinToString(" ") { "$it*" }
+}
+
+fun buildSqlLikePattern(rawTerms: List<String>): String? {
+    val firstNonBlank = rawTerms.firstOrNull { it.isNotBlank() }?.trim() ?: return null
+    val sanitized = firstNonBlank
+        .replace("\\", "\\\\")
+        .replace("%", "")
+        .replace("_", "")
+        .trim()
+    if (sanitized.isEmpty()) return null
+    return "%$sanitized%"
 }
 
 fun buildDailyStandupMarkdown(

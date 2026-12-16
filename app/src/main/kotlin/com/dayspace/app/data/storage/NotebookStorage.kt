@@ -19,8 +19,9 @@ data class NotebookBookData(
 
 object NotebookStorage {
     private const val FILE_NAME = "dayspace_notebooks_v1.json"
+    private val ioLock = Any()
 
-    fun load(context: Context): NotebookBookData {
+    fun load(context: Context): NotebookBookData = synchronized(ioLock) {
         val file = File(context.filesDir, FILE_NAME)
         if (!file.exists()) return NotebookBookData()
         return runCatching {
@@ -29,22 +30,26 @@ object NotebookStorage {
     }
 
     fun save(context: Context, data: NotebookBookData) {
-        runCatching {
-            val root = toJsonObject(data)
-            val file = File(context.filesDir, FILE_NAME)
-            val tmp = File(context.filesDir, "$FILE_NAME.tmp")
-            tmp.writeText(root.toString(), Charsets.UTF_8)
-            if (!tmp.renameTo(file)) {
-                tmp.copyTo(file, overwrite = true)
-                tmp.delete()
+        synchronized(ioLock) {
+            runCatching {
+                val root = toJsonObject(data)
+                val file = File(context.filesDir, FILE_NAME)
+                val tmp = File(context.filesDir, "$FILE_NAME.tmp")
+                tmp.writeText(root.toString(), Charsets.UTF_8)
+                if (!tmp.renameTo(file)) {
+                    tmp.copyTo(file, overwrite = true)
+                    tmp.delete()
+                }
             }
         }
     }
 
     fun clear(context: Context) {
-        runCatching {
-            File(context.filesDir, FILE_NAME).delete()
-            File(context.filesDir, "$FILE_NAME.tmp").delete()
+        synchronized(ioLock) {
+            runCatching {
+                File(context.filesDir, FILE_NAME).delete()
+                File(context.filesDir, "$FILE_NAME.tmp").delete()
+            }
         }
     }
 

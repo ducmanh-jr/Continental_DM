@@ -4,13 +4,9 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -102,6 +98,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -109,10 +106,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import coil3.size.Precision
 import com.dayspace.app.data.update.UpdateDownloadState
 import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.ui.theme.DaySpaceTheme
-import com.valentinilk.shimmer.shimmer
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -153,7 +151,18 @@ fun OneDriveTopBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Left circular Avatar (tap -> Me tab, swipe down -> Home gesture pad, 3x tap in custom space -> Home 1)
-        val hasAvatar = remember(avatarPath) { avatarPath.isNotBlank() && File(avatarPath).exists() }
+        val context = LocalContext.current
+        var avatarLoadFailed by remember(avatarPath) { mutableStateOf(false) }
+        val hasAvatar = avatarPath.isNotBlank() && !avatarLoadFailed
+        val avatarRequest = remember(avatarPath, context) {
+            if (avatarPath.isNotBlank()) {
+                ImageRequest.Builder(context)
+                    .data(File(avatarPath))
+                    .size(120, 120)
+                    .precision(Precision.INEXACT)
+                    .build()
+            } else null
+        }
         val haptic = LocalHapticFeedback.current
         val scope = rememberCoroutineScope()
         val currentOnAvatarClick by rememberUpdatedState(onAvatarClick)
@@ -287,11 +296,12 @@ fun OneDriveTopBar(
                     },
                 contentAlignment = Alignment.Center
             ) {
-                if (hasAvatar) {
+                if (hasAvatar && avatarRequest != null) {
                     AsyncImage(
-                        model = File(avatarPath),
+                        model = avatarRequest,
                         contentDescription = "Avatar",
                         contentScale = ContentScale.Crop,
+                        onError = { avatarLoadFailed = true },
                         modifier = Modifier.size(30.dp).clip(CircleShape)
                     )
                 } else {
@@ -442,19 +452,6 @@ private fun NotificationBellButton(
         label = "bellTint"
     )
 
-    val ambientPulseState = if (hasUnreadInspiration) {
-        val ambientTransition = rememberInfiniteTransition(label = "bellAmbient")
-        ambientTransition.animateFloat(
-            initialValue = 0.90f,
-            targetValue = 1.15f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "ambientPulse"
-        )
-    } else null
-
     Box(contentAlignment = Alignment.Center) {
         if (updateDownloadState is UpdateDownloadState.Downloading) {
             val progressFraction = (updateDownloadState.progressPercent / 100f).coerceIn(0.05f, 1f)
@@ -527,7 +524,7 @@ private fun NotificationBellButton(
                                     Color.Transparent
                                 )
                             ),
-                            radius = radiusBase * 1.35f * (ambientPulseState?.value ?: 1f)
+                            radius = radiusBase * 1.35f
                         )
                     }
                     val p = rippleBurst.value
@@ -638,11 +635,6 @@ private fun NotificationBellButton(
                     .align(Alignment.TopEnd)
                     .padding(top = 7.dp, end = 7.dp)
                     .size(10.dp)
-                    .graphicsLayer {
-                        val pulse = ambientPulseState?.value ?: 1f
-                        scaleX = pulse
-                        scaleY = pulse
-                    }
                     .clip(CircleShape)
                     .background(MaterialTheme.colorScheme.background)
                     .padding(1.5.dp)
@@ -1376,9 +1368,6 @@ fun OneDriveProgressBar(
                 .height(5.dp)
                 .clip(RoundedCornerShape(3.dp))
                 .background(color)
-                .then(
-                    if (!reduceMotion && clamped in 0.01f..0.99f) Modifier.shimmer() else Modifier
-                )
         )
     }
 }
@@ -1388,27 +1377,43 @@ fun DaySpaceSafeImage(
     path: String,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Crop
+    contentScale: ContentScale = ContentScale.Crop,
+    targetSizePx: Int = 540
 ) {
-    val file = File(path)
-    val reduceMotion = LocalReduceMotion.current
-    if (path.isNotBlank() && file.exists()) {
-        var isLoaded by remember(path) { mutableStateOf(false) }
+    val context = LocalContext.current
+    var loadFailed by remember(path) { mutableStateOf(false) }
+    var isLoaded by remember(path) { mutableStateOf(false) }
+    val request = remember(path, targetSizePx, context) {
+        if (path.isNotBlank()) {
+            ImageRequest.Builder(context)
+                .data(File(path))
+                .apply {
+                    if (targetSizePx > 0) {
+                        size(targetSizePx, targetSizePx)
+                        precision(Precision.INEXACT)
+                    }
+                }
+                .build()
+        } else null
+    }
+    if (request != null && !loadFailed) {
         Box(modifier = modifier) {
             if (!isLoaded) {
                 Box(
                     modifier = Modifier
                         .matchParentSize()
-                        .then(if (!reduceMotion) Modifier.shimmer() else Modifier)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
                 )
             }
             AsyncImage(
-                model = file,
+                model = request,
                 contentDescription = contentDescription,
                 contentScale = contentScale,
                 onSuccess = { isLoaded = true },
-                onError = { isLoaded = true },
+                onError = {
+                    isLoaded = true
+                    loadFailed = true
+                },
                 modifier = Modifier.matchParentSize()
             )
         }

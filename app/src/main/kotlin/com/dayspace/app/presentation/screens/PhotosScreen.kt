@@ -66,10 +66,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -130,7 +131,8 @@ fun PhotosScreen(
     onDeleteCollection: (CollectionEntity) -> Unit,
     onUpdateImage: (CollectionImageEntity) -> Unit,
     onDeleteImage: (CollectionImageEntity) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onLoadMorePhotos: () -> Unit = {}
 ) {
     val isEn = state.isEnglish
     val context = LocalContext.current
@@ -143,7 +145,7 @@ fun PhotosScreen(
     var showTimeMenu by remember { mutableStateOf(false) }
     val gridColumns = state.photoGridColumns
     val exploreGridState = rememberLazyStaggeredGridState()
-    val pinRectMap = remember { mutableStateMapOf<Long, Rect>() }
+    val pinRectMap = remember { HashMap<Long, Rect>() }
     var photosContainerBounds by remember { mutableStateOf(Rect.Zero) }
     var detailVisualPresence by remember { mutableFloatStateOf(0f) }
     var activePinId by remember { mutableStateOf<Long?>(null) }
@@ -368,7 +370,7 @@ fun PhotosScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         TagChip(
-                            label = if (isEn) "All (${state.collectionImages.size})" else "Tất cả (${state.collectionImages.size})",
+                            label = if (isEn) "All (${state.effectivePhotosCount})" else "Tất cả (${state.effectivePhotosCount})",
                             selected = selectedTag == null,
                             onClick = { selectedTag = null }
                         )
@@ -587,6 +589,22 @@ fun PhotosScreen(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = DaySpaceTheme.colors.textSecondary
                                 )
+                                if (state.hasMorePhotos) {
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                    Text(
+                                        text = if (isEn) {
+                                            "Load older photos (${state.collectionImages.size}/${state.effectivePhotosCount})"
+                                        } else {
+                                            "Tải thêm ảnh cũ hơn (${state.collectionImages.size}/${state.effectivePhotosCount})"
+                                        },
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .clickable { onLoadMorePhotos() }
+                                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                                    )
+                                }
                                 Spacer(modifier = Modifier.height(14.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Button(onClick = {
@@ -651,6 +669,22 @@ fun PhotosScreen(
                                     }
                                 }
                         ) {
+                            LaunchedEffect(exploreGridState, filteredImages.size, state.hasMorePhotos) {
+                                if (filteredImages.isEmpty() && state.hasMorePhotos) {
+                                    onLoadMorePhotos()
+                                } else {
+                                    snapshotFlow {
+                                        val lastVisible = exploreGridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+                                        filteredImages.isNotEmpty() && lastVisible >= (filteredImages.size - 12).coerceAtLeast(0)
+                                    }
+                                        .distinctUntilChanged()
+                                        .collect { nearEnd ->
+                                            if (nearEnd && state.hasMorePhotos) {
+                                                onLoadMorePhotos()
+                                            }
+                                        }
+                                }
+                            }
                             LazyVerticalStaggeredGrid(
                                 state = exploreGridState,
                                 columns = StaggeredGridCells.Fixed(gridColumns),
@@ -692,6 +726,29 @@ fun PhotosScreen(
                                         onReportRect = { rect -> pinRectMap[image.id] = rect }
                                     )
                                 }
+                                if (state.hasMorePhotos) {
+                                    item(key = "photos_load_more") {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(cardCorner.dp))
+                                                .background(DaySpaceTheme.colors.surfaceSubtle)
+                                                .clickable { onLoadMorePhotos() }
+                                                .padding(horizontal = 12.dp, vertical = 18.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = if (isEn) {
+                                                    "Load older (${state.collectionImages.size}/${state.effectivePhotosCount})"
+                                                } else {
+                                                    "Tải thêm (${state.collectionImages.size}/${state.effectivePhotosCount})"
+                                                },
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -701,7 +758,9 @@ fun PhotosScreen(
         }
 
         // Multi-select Batch Action Bar (Haze frosted glass + smooth slide/fade)
-        val selectedItems = state.collectionImages.filter { it.id in selectedIds }
+        val selectedItems = remember(state.collectionImages, selectedIds) {
+            state.collectionImages.filter { it.id in selectedIds }
+        }
         val allPinned = selectedItems.isNotEmpty() && selectedItems.all { it.isPinned }
         val batchPillShape = RoundedCornerShape(24.dp)
         AnimatedVisibility(

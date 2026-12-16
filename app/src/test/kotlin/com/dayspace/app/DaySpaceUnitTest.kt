@@ -29,10 +29,13 @@ import com.dayspace.app.domain.model.TaskStatus
 import com.dayspace.app.domain.model.buildContributionSummary
 import com.dayspace.app.domain.model.buildDailyActivitySummary
 import com.dayspace.app.domain.model.buildDailyStandupMarkdown
+import com.dayspace.app.domain.model.buildFtsMatchQuery
 import com.dayspace.app.domain.model.buildMarkdownVaultEntries
+import com.dayspace.app.domain.model.buildSqlLikePattern
 import com.dayspace.app.domain.model.computeHabitStreak
 import com.dayspace.app.domain.model.deadlineLabel
 import com.dayspace.app.domain.model.parseSearchQuery
+import com.dayspace.app.presentation.DaySpaceUiState
 import com.dayspace.app.domain.model.parsedSteps
 import com.dayspace.app.domain.model.withProgressPercent
 import com.dayspace.app.domain.model.withSteps
@@ -76,6 +79,7 @@ import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -910,5 +914,53 @@ class DaySpaceUnitTest {
                 "https://github.com/other-user/other-repo/releases/app.apk"
             )
         )
+    }
+
+    @Test
+    fun buildFtsMatchQuery_sanitizesSyntaxAndSupportsVietnameseUnicode() {
+        assertEquals(
+            "nhật* ký* or* focus* test*",
+            buildFtsMatchQuery(listOf("Nhật", "Ký!", "\"OR\"", "Focus:test"))
+        )
+        assertEquals(
+            "kotlin* deep*",
+            buildFtsMatchQuery(emptyList(), listOf("Kotlin", "DEEP", "kotlin"))
+        )
+        assertNull(buildFtsMatchQuery(listOf("---", "***", "()")))
+    }
+
+    @Test
+    fun buildSqlLikePattern_stripsWildcardsAndHandlesBlank() {
+        assertEquals("%kt%", buildSqlLikePattern(listOf("kt")))
+        assertEquals("%c++%", buildSqlLikePattern(listOf("c++%")))
+        assertEquals("%bugfix%", buildSqlLikePattern(listOf("bug%fix")))
+        assertNull(buildSqlLikePattern(listOf("   ", "%%%")))
+    }
+
+    @Test
+    fun uiStatePaginationHelpers_computeEffectiveCountsAndHasMoreAccurately() {
+        val unpaged = DaySpaceUiState(
+            feedPosts = listOf(FeedPostEntity(id = 1L, content = "A")),
+            collectionImages = listOf(CollectionImageEntity(id = 1L, localFilePath = "/a.jpg")),
+            notes = listOf(NoteEntity(id = 1L, title = "N"))
+        )
+        assertEquals(1, unpaged.effectiveFeedPostsCount)
+        assertEquals(1, unpaged.effectivePhotosCount)
+        assertEquals(1, unpaged.effectiveNotesCount)
+        assertFalse(unpaged.hasMoreFeedPosts)
+        assertFalse(unpaged.hasMorePhotos)
+        assertFalse(unpaged.hasMoreNotes)
+
+        val paged = unpaged.copy(
+            totalFeedPostsCount = 120,
+            totalCollectionImagesCount = 240,
+            totalNotesCount = 1
+        )
+        assertEquals(120, paged.effectiveFeedPostsCount)
+        assertEquals(240, paged.effectivePhotosCount)
+        assertEquals(1, paged.effectiveNotesCount)
+        assertTrue(paged.hasMoreFeedPosts)
+        assertTrue(paged.hasMorePhotos)
+        assertFalse(paged.hasMoreNotes)
     }
 }

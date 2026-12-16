@@ -25,7 +25,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,13 +105,23 @@ fun FeedMediaRenderer(
 
     if (paths.size == 1) {
         val singlePath = paths.first()
-        val aspect = remember(singlePath) {
-            readFileAspectRatio(singlePath).coerceIn(0.72f, 1.85f)
+        val aspect by produceState(
+            initialValue = aspectRatioCache[singlePath] ?: 1.25f,
+            key1 = singlePath
+        ) {
+            if (!aspectRatioCache.containsKey(singlePath)) {
+                val measured = withContext(Dispatchers.IO) {
+                    readFileAspectRatio(singlePath).coerceIn(0.72f, 1.85f)
+                }
+                aspectRatioCache[singlePath] = measured
+                value = measured
+            }
         }
         DaySpaceSafeImage(
             path = singlePath,
             contentDescription = null,
             contentScale = ContentScale.Crop,
+            targetSizePx = 720,
             modifier = modifier
                 .fillMaxWidth()
                 .aspectRatio(aspect)
@@ -412,6 +427,8 @@ fun FeedMediaRenderer(
         }
     }
 }
+
+private val aspectRatioCache = ConcurrentHashMap<String, Float>()
 
 private fun readFileAspectRatio(path: String): Float {
     return runCatching {

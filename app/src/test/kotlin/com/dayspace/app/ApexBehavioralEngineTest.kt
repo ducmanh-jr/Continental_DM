@@ -9,6 +9,7 @@ import com.dayspace.app.data.database.HabitRecordEntity
 import com.dayspace.app.data.database.NoteEntity
 import com.dayspace.app.data.database.TaskEntity
 import com.dayspace.app.domain.model.ApexBehavioralEngine
+import com.dayspace.app.domain.model.EngagementEngine
 import com.dayspace.app.domain.model.MoodQuadrant
 import com.dayspace.app.domain.model.MysteryRewardType
 import com.dayspace.app.domain.model.ReadinessZone
@@ -283,5 +284,114 @@ class ApexBehavioralEngineTest {
                 zoneId = zone
             )
         )
+    }
+
+    @Test
+    fun lifeHeatmap_filtersRecordsOlderThanWindowCutoff() {
+        val oldMillis = today.minusDays(120).atStartOfDay(zone).toInstant().toEpochMilli()
+        val recentMillis = today.minusDays(2).atStartOfDay(zone).toInstant().toEpochMilli()
+        val tasks = listOf(
+            TaskEntity(id = 1L, title = "Old task", status = TaskStatus.DONE.name, updatedAt = oldMillis),
+            TaskEntity(id = 2L, title = "Recent task", status = TaskStatus.DONE.name, updatedAt = recentMillis)
+        )
+        val records = listOf(
+            HabitRecordEntity(habitId = 1L, dateKey = today.minusDays(95).toString(), completed = true),
+            HabitRecordEntity(habitId = 1L, dateKey = today.minusDays(2).toString(), completed = true)
+        )
+
+        val heatmap = ApexBehavioralEngine.buildLifeHeatmap(
+            tasks = tasks,
+            habitRecords = records,
+            journals = emptyList(),
+            sanctuaryBlooms = emptyList(),
+            today = today,
+            totalDays = 84,
+            zoneId = zone
+        )
+
+        assertEquals(84, heatmap.days.size)
+        assertEquals(1, heatmap.activeDaysCount)
+        assertEquals(1, heatmap.bestChain)
+    }
+
+    @Test
+    fun detectPhoenixRecovery_picksLatestPastDateAndIgnoresFutureNoise() {
+        val unsortedRecords = listOf(
+            HabitRecordEntity(habitId = 1L, dateKey = today.minusDays(8).toString(), completed = true),
+            HabitRecordEntity(habitId = 1L, dateKey = today.plusDays(3).toString(), completed = true),
+            HabitRecordEntity(habitId = 1L, dateKey = today.minusDays(4).toString(), completed = true)
+        )
+
+        val recovery = ApexBehavioralEngine.detectPhoenixRecovery(
+            tasks = emptyList(),
+            habitRecords = unsortedRecords,
+            journals = emptyList(),
+            sanctuaryBlooms = emptyList(),
+            recoveredDates = emptySet(),
+            today = today,
+            zoneId = zone
+        )
+
+        assertNotNull(recovery)
+        assertEquals(3, recovery?.inactiveDays)
+    }
+
+    @Test
+    fun computeCharacterProfile_precomputedMomentumMatchesComputedResult() {
+        val todayKey = today.toString()
+        val todayMs = today.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val tasks = listOf(
+            TaskEntity(id = 1L, title = "Done 1", status = TaskStatus.DONE.name, updatedAt = todayMs),
+            TaskEntity(id = 2L, title = "Pending", status = TaskStatus.TODO.name)
+        )
+        val habits = listOf(
+            HabitEntity(id = 10L, title = "Read"),
+            HabitEntity(id = 11L, title = "Walk")
+        )
+        val records = listOf(
+            HabitRecordEntity(habitId = 10L, dateKey = todayKey, completed = true),
+            HabitRecordEntity(habitId = 10L, dateKey = today.minusDays(1).toString(), completed = true),
+            HabitRecordEntity(habitId = 11L, dateKey = todayKey, completed = false)
+        )
+        val precomputed = EngagementEngine.computeDailyMomentum(
+            tasks = tasks,
+            habits = habits,
+            habitRecords = records,
+            journals = emptyList(),
+            focusMinutesToday = 15,
+            today = today
+        )
+
+        val direct = ApexBehavioralEngine.computeCharacterProfile(
+            tasks = tasks,
+            goals = emptyList(),
+            habits = habits,
+            habitRecords = records,
+            journals = emptyList(),
+            notes = emptyList(),
+            expenses = emptyList(),
+            images = emptyList(),
+            sanctuaryBlooms = emptyList(),
+            timeCapsules = emptyList(),
+            today = today,
+            focusMinutesToday = 15
+        )
+        val cached = ApexBehavioralEngine.computeCharacterProfile(
+            tasks = tasks,
+            goals = emptyList(),
+            habits = habits,
+            habitRecords = records,
+            journals = emptyList(),
+            notes = emptyList(),
+            expenses = emptyList(),
+            images = emptyList(),
+            sanctuaryBlooms = emptyList(),
+            timeCapsules = emptyList(),
+            today = today,
+            focusMinutesToday = 15,
+            precomputedTodayMomentum = precomputed
+        )
+
+        assertEquals(direct, cached)
     }
 }

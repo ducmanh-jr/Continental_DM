@@ -1,5 +1,8 @@
-# Keep Room Entities & DAOs
+# Keep Room Entities & DAOs (including FTS4 virtual entities)
 -keep class com.dayspace.app.data.database.** { *; }
+
+# Keep Baseline ProfileInstaller
+-keep class androidx.profileinstaller.** { *; }
 
 # Keep Domain Models & Enums
 -keep class com.dayspace.app.domain.model.** { *; }

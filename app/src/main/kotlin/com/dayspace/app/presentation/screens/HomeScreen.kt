@@ -80,6 +80,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -350,7 +353,8 @@ fun HomeScreen(
     portalController: SpatialPortalController? = null,
     onPortalNavigate: (PortalDestination) -> Unit = {},
     headerScrollState: HomeHeaderScrollState? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onLoadMoreFeedPosts: () -> Unit = {}
 ) {
     val isEn = state.isEnglish
     val today = LocalDate.now()
@@ -365,7 +369,8 @@ fun HomeScreen(
     val activeCustomSpace = remember(activeSpace, state.customSpaces) {
         state.customSpaces.find { it.spaceId == activeSpace }
     }
-    val homeFeedItems = remember(
+    val homeFeedItems by produceState(
+        initialValue = emptyList(),
         activeSpace,
         activeCustomSpace,
         state.feedPosts,
@@ -381,46 +386,53 @@ fun HomeScreen(
         enabledWidgets,
         state.hiddenHomeFeedKeys
     ) {
-        val scopedPosts = state.feedPosts.filter { it.spaceId == activeSpace }
-        when {
-            activeSpace == 1 -> buildHomeFeedEntries(
-                feedPosts = scopedPosts,
-                journals = state.journals,
-                tasks = state.tasks,
-                notes = state.notes,
-                goals = state.goals,
-                expenses = state.expenses,
-                habits = state.habits,
-                events = state.calendarEvents,
-                collections = state.collections,
-                collectionImages = state.collectionImages,
-                enabledWidgets = enabledWidgets,
-                hiddenKeys = state.hiddenHomeFeedKeys
-            )
-            activeCustomSpace?.purpose == CustomSpacePurpose.TASKS -> buildHomeFeedEntries(
-                feedPosts = scopedPosts,
-                tasks = state.tasks,
-                enabledWidgets = setOf("TASKS"),
-                hiddenKeys = state.hiddenHomeFeedKeys
-            )
-            activeCustomSpace?.purpose == CustomSpacePurpose.NOTES -> buildHomeFeedEntries(
-                feedPosts = scopedPosts,
-                notes = state.notes,
-                enabledWidgets = setOf("RECENT"),
-                hiddenKeys = state.hiddenHomeFeedKeys
-            )
-            else -> buildHomeFeedEntries(
-                feedPosts = scopedPosts,
-                enabledWidgets = emptySet(),
-                hiddenKeys = state.hiddenHomeFeedKeys
-            )
+        value = withContext(Dispatchers.Default) {
+            val scopedPosts = state.feedPosts.filter { it.spaceId == activeSpace }
+            when {
+                activeSpace == 1 -> buildHomeFeedEntries(
+                    feedPosts = scopedPosts,
+                    journals = state.journals,
+                    tasks = state.tasks,
+                    notes = state.notes,
+                    goals = state.goals,
+                    expenses = state.expenses,
+                    habits = state.habits,
+                    events = state.calendarEvents,
+                    collections = state.collections,
+                    collectionImages = state.collectionImages,
+                    enabledWidgets = enabledWidgets,
+                    hiddenKeys = state.hiddenHomeFeedKeys
+                )
+                activeCustomSpace?.purpose == CustomSpacePurpose.TASKS -> buildHomeFeedEntries(
+                    feedPosts = scopedPosts,
+                    tasks = state.tasks,
+                    enabledWidgets = setOf("TASKS"),
+                    hiddenKeys = state.hiddenHomeFeedKeys
+                )
+                activeCustomSpace?.purpose == CustomSpacePurpose.NOTES -> buildHomeFeedEntries(
+                    feedPosts = scopedPosts,
+                    notes = state.notes,
+                    enabledWidgets = setOf("RECENT"),
+                    hiddenKeys = state.hiddenHomeFeedKeys
+                )
+                else -> buildHomeFeedEntries(
+                    feedPosts = scopedPosts,
+                    enabledWidgets = emptySet(),
+                    hiddenKeys = state.hiddenHomeFeedKeys
+                )
+            }
         }
+    }
+
+    var visibleLimit by remember(activeSpace) { mutableIntStateOf(50) }
+    val displayedFeedItems = remember(homeFeedItems, visibleLimit) {
+        if (homeFeedItems.size <= visibleLimit) homeFeedItems else homeFeedItems.take(visibleLimit)
     }
 
     val displayName = state.settings.displayName.ifBlank { if (isEn) "You" else "Bạn" }
     val avatarPath = state.settings.avatarPath
     val initials = remember(displayName) {
-        displayName.split(Regex("\\s+"))
+        displayName.split(HOME_WHITESPACE_REGEX)
             .filter { it.isNotBlank() }
             .take(2)
             .mapNotNull { it.firstOrNull()?.takeIf { ch -> ch.isLetterOrDigit() }?.uppercaseChar() }
@@ -472,10 +484,28 @@ fun HomeScreen(
                 }
         }
     }
+    LaunchedEffect(listState, homeFeedItems.size, activeSpace, state.hasMoreFeedPosts) {
+        snapshotFlow {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            lastVisible >= (visibleLimit - 8).coerceAtLeast(0) ||
+                (homeFeedItems.isNotEmpty() && lastVisible >= (homeFeedItems.size - 10).coerceAtLeast(0))
+        }
+            .distinctUntilChanged()
+            .collect { nearEnd ->
+                if (nearEnd) {
+                    if (visibleLimit < homeFeedItems.size) {
+                        visibleLimit = (visibleLimit + 50).coerceAtMost(homeFeedItems.size)
+                    }
+                    if (visibleLimit >= (homeFeedItems.size - 15).coerceAtLeast(0) && state.hasMoreFeedPosts) {
+                        onLoadMoreFeedPosts()
+                    }
+                }
+            }
+    }
     val latestTopKey = homeFeedItems.firstOrNull()?.stableKey
     var previousTopKey by remember { mutableStateOf(latestTopKey) }
     LaunchedEffect(latestTopKey) {
-        if (latestTopKey != null && latestTopKey != previousTopKey) {
+        if (latestTopKey != null && previousTopKey != null && latestTopKey != previousTopKey) {
             headerScrollState?.ensureVisibleNearTop()
             listState.animateScrollToItem(0)
         }
@@ -615,7 +645,7 @@ fun HomeScreen(
                 }
             }
         } else {
-            items(homeFeedItems, key = { it.stableKey }) { feedItem ->
+            items(displayedFeedItems, key = { it.stableKey }) { feedItem ->
                 Box(modifier = Modifier.animateItem()) {
                 when (feedItem) {
                     is HomeFeedItem.Post -> {
@@ -961,7 +991,7 @@ fun HomeScreen(
 
     longPressedPost?.let { post ->
         val paths = remember(post.imagePaths) {
-            post.imagePaths.split("|").map { it.trim() }.filter { it.isNotBlank() && File(it).exists() }
+            post.imagePaths.split("|").map { it.trim() }.filter { it.isNotBlank() }
         }
         ModalBottomSheet(onDismissRequest = { longPressedPost = null }) {
             Column(modifier = Modifier.padding(bottom = 24.dp)) {
@@ -1169,9 +1199,7 @@ private fun UserFeedPostCard(
     val decodedMedia = remember(post.imagePaths) {
         decodeFeedMediaPaths(post.imagePaths)
     }
-    val images = remember(decodedMedia) {
-        decodedMedia.paths.filter { File(it).exists() }
-    }
+    val images = decodedMedia.paths
     var suppressLongPress by remember { mutableStateOf(false) }
     FeedPostContainer(
         displayName = displayName,
@@ -1284,7 +1312,7 @@ private fun FeedPostContainer(
     content: @Composable ColumnScope.() -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    var cardRectInRoot by remember { mutableStateOf(Rect.Zero) }
+    val cardRectHolder = remember { arrayOf(Rect.Zero) }
     val threadLineColor = DaySpaceTheme.colors.divider
     val haptic = LocalHapticFeedback.current
     val isCurrentlyLifted = cardKey != null && portalController?.liftedCardKey == cardKey
@@ -1296,7 +1324,7 @@ private fun FeedPostContainer(
         modifier = Modifier
             .fillMaxWidth()
             .onGloballyPositioned { coords ->
-                cardRectInRoot = coords.boundsInRoot()
+                cardRectHolder[0] = coords.boundsInRoot()
             }
             .graphicsLayer {
                 alpha = if (isCurrentlyLifted) 0f else 1f
@@ -1312,8 +1340,9 @@ private fun FeedPostContainer(
                                 enabled = true,
                                 controller = portalController,
                                 buildPayload = {
-                                    if (cardRectInRoot.width > 10f && cardRectInRoot.height > 10f) {
-                                        latestBuildPayload?.invoke(cardRectInRoot)
+                                    val rect = cardRectHolder[0]
+                                    if (rect.width > 10f && rect.height > 10f) {
+                                        latestBuildPayload?.invoke(rect)
                                     } else null
                                 },
                                 onStartGlide = { dest -> latestOnPortalNavigate(dest) }
@@ -1422,9 +1451,8 @@ private fun UserFeedAvatar(
     size: Dp,
     showAddBadge: Boolean
 ) {
-    val hasAvatar = remember(avatarPath) {
-        avatarPath.isNotBlank() && File(avatarPath).exists()
-    }
+    var avatarLoadFailed by remember(avatarPath) { mutableStateOf(false) }
+    val hasAvatar = avatarPath.isNotBlank() && !avatarLoadFailed
     Box(modifier = Modifier.size(size)) {
         Box(
             modifier = Modifier
@@ -1438,6 +1466,7 @@ private fun UserFeedAvatar(
                     model = File(avatarPath),
                     contentDescription = "Avatar",
                     contentScale = ContentScale.Crop,
+                    onError = { avatarLoadFailed = true },
                     modifier = Modifier
                         .size(size)
                         .clip(CircleShape)
@@ -1519,7 +1548,7 @@ private fun JournalFeedPost(
         journal?.attachedImagePaths
             ?.split("|")
             ?.map { it.trim() }
-            ?.filter { it.isNotBlank() && File(it).exists() }
+            ?.filter { it.isNotBlank() }
             ?: emptyList()
     }
     val hasContent = journal != null && (
@@ -1655,11 +1684,10 @@ private fun EventFeedRow(
     }
     val timeLabel = remember(event.startMillis, event.endMillis, event.isAllDay, isEnglish) {
         if (event.isAllDay) {
-            if (isEnglish) "All day · ${startZdt.format(DateTimeFormatter.ofPattern("dd/MM"))}"
-            else "Cả ngày · ${startZdt.format(DateTimeFormatter.ofPattern("dd/MM"))}"
+            if (isEnglish) "All day · ${startZdt.format(HOME_SHORT_DATE_FORMATTER)}"
+            else "Cả ngày · ${startZdt.format(HOME_SHORT_DATE_FORMATTER)}"
         } else {
-            val fmt = DateTimeFormatter.ofPattern("HH:mm")
-            "${startZdt.format(fmt)}–${endZdt.format(fmt)} · ${startZdt.format(DateTimeFormatter.ofPattern("dd/MM"))}"
+            "${startZdt.format(HOME_TIME_FORMATTER)}–${endZdt.format(HOME_TIME_FORMATTER)} · ${startZdt.format(HOME_SHORT_DATE_FORMATTER)}"
         }
     }
     Surface(
@@ -1721,9 +1749,7 @@ private fun GoalFeedPost(
         val scope = GoalScope.entries.find { it.name == goal.scope }
         if (isEnglish) scope?.labelEn ?: goal.scope else scope?.labelVi ?: goal.scope
     }
-    val hasImage = remember(goal.imagePath) {
-        !goal.imagePath.isNullOrBlank() && File(goal.imagePath).exists()
-    }
+    val hasImage = !goal.imagePath.isNullOrBlank()
     val steps = remember(goal.stepsJson) { goal.parsedSteps() }
     val deadlineStr = remember(goal.endDate, goal.progressPercent, goal.status, isEnglish) {
         goal.deadlineLabel(isEnglish)
@@ -2171,7 +2197,7 @@ private fun TaskItemFeedPost(
                                 }
                                 task.dueDate?.let { due ->
                                     val d = Instant.ofEpochMilli(due).atZone(ZoneId.systemDefault()).toLocalDate()
-                                    add(d.format(DateTimeFormatter.ofPattern("dd/MM")))
+                                    add(d.format(HOME_SHORT_DATE_FORMATTER))
                                 }
                             }
                             Text(
@@ -3166,12 +3192,16 @@ private fun ExpandableFeedText(
     }
 }
 
+private val HOME_WHITESPACE_REGEX = Regex("\\s+")
+private val HOME_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+private val HOME_SHORT_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM")
+private val HOME_FULL_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy")
+
 private fun formatClockTime(timestampMillis: Long): String {
-    val formatter = DateTimeFormatter.ofPattern("HH:mm")
     return Instant.ofEpochMilli(timestampMillis)
         .atZone(ZoneId.systemDefault())
         .toLocalTime()
-        .format(formatter)
+        .format(HOME_TIME_FORMATTER)
 }
 
 private fun formatRelativeTime(timestampMillis: Long, isEnglish: Boolean): String =
@@ -3196,6 +3226,6 @@ internal fun formatHomeRelativeTime(
     val zone = ZoneId.systemDefault()
     val targetDate = Instant.ofEpochMilli(timestampMillis).atZone(zone).toLocalDate()
     val nowDate = Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
-    val pattern = if (targetDate.year == nowDate.year) "dd/MM" else "dd/MM/yyyy"
-    return targetDate.format(DateTimeFormatter.ofPattern(pattern))
+    val formatter = if (targetDate.year == nowDate.year) HOME_SHORT_DATE_FORMATTER else HOME_FULL_DATE_FORMATTER
+    return targetDate.format(formatter)
 }

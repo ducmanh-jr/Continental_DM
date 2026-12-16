@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.compose.compiler)
@@ -11,18 +13,37 @@ android {
     applicationId = "com.dayspace.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 132
-    versionName = "1.3.1"
+    versionCode = 133
+    versionName = "1.4.0"
   }
 
   base {
     archivesName.set("Vanguard_Aim")
   }
 
+  signingConfigs {
+    create("releaseWithKeystore") {
+      val ksPropsFile = rootProject.file("keystore.properties")
+      if (ksPropsFile.exists()) {
+        val props = Properties()
+        ksPropsFile.inputStream().use { props.load(it) }
+        storeFile = rootProject.file(props.getProperty("storeFile", "keystore.jks"))
+        storePassword = props.getProperty("storePassword", "")
+        keyAlias = props.getProperty("keyAlias", "")
+        keyPassword = props.getProperty("keyPassword", "")
+      }
+    }
+  }
+
   buildTypes {
     release {
       isMinifyEnabled = true
       isShrinkResources = true
+      signingConfig = if (rootProject.file("keystore.properties").exists()) {
+        signingConfigs.getByName("releaseWithKeystore")
+      } else {
+        signingConfigs.getByName("debug")
+      }
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }
@@ -76,9 +97,10 @@ dependencies {
   implementation(libs.androidx.room.ktx)
   ksp(libs.androidx.room.compiler)
 
-  // WorkManager & Coil
+  // WorkManager, Coil & Baseline Profile
   implementation(libs.androidx.work.runtime.ktx)
   implementation(libs.coil.compose)
+  implementation(libs.androidx.profileinstaller)
 
   // Animation & Visual Effects
   implementation(libs.lottie.compose)

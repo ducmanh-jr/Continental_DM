@@ -225,4 +225,19 @@ class DaySpaceDatabaseCrudTest {
             context.deleteDatabase(dbName)
         }
     }
+
+    @Test
+    fun fts4Search_acrossAllTables_findsInsertedRecordsAccurately() = runBlocking {
+        db.feedPostDao().upsert(com.dayspace.app.data.database.FeedPostEntity(content = "Kiến trúc tối ưu hiệu năng FTS4"))
+        db.taskDao().upsert(TaskEntity(title = "Tối ưu Baseline Profile"))
+        db.noteDao().upsert(NoteEntity(title = "Ghi chú Kotlin", content = "Room Unicode61 search"))
+
+        val posts = db.feedPostDao().searchFts("hiệu* fts4*", 20)
+        val tasks = db.taskDao().searchFts("baseline*", 20)
+        val notes = db.noteDao().searchActiveFts("unicode61*", 20)
+
+        assertEquals(1, posts.size)
+        assertEquals(1, tasks.size)
+        assertEquals(1, notes.size)
+    }
 }

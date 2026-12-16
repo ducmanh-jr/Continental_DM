@@ -12,6 +12,7 @@ import android.graphics.drawable.BitmapDrawable
 import android.os.Build
 import android.os.Process
 import android.provider.Settings
+import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import com.dayspace.app.domain.model.DailySpanEntry
@@ -21,11 +22,11 @@ import com.dayspace.app.domain.model.RawUsageEvent
 import com.dayspace.app.domain.model.RawUsageEventType
 import com.dayspace.app.domain.model.WeeklyUsageSummary
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 import java.time.Instant
-import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -34,11 +35,16 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
 object PhoneUsageRepository {
-    private const val WEEKLY_CACHE_TTL_MS = 45_000L
+    private const val WEEKLY_CACHE_TTL_MS = 300_000L
     private val appLabelCache = ConcurrentHashMap<String, String>()
+    private val appIconCache = LruCache<String, ImageBitmap>(80)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val usageDispatcher = Dispatchers.IO.limitedParallelism(3)
+    @Volatile private var cachedExcludedPackages: Set<String>? = null
     @Volatile private var cachedWeekly: WeeklyUsageSummary? = null
     @Volatile private var cachedWeeklyAtMs: Long = 0L
     @Volatile private var cachedWeeklyKey: String = ""
+    @Volatile private var cachedWeeklyDays: Int = 0
 
     fun hasUsageStatsPermission(context: Context): Boolean {
         val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
@@ -136,12 +142,12 @@ object PhoneUsageRepository {
         }
 
         val pm = context.packageManager
-        val excluded = buildSet {
+        val excluded = cachedExcludedPackages ?: buildSet {
             add("com.android.systemui")
             val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
             val homeResolve = pm.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
             homeResolve?.activityInfo?.packageName?.let { add(it) }
-        }
+        }.also { cachedExcludedPackages = it }
 
         val appNames = mutableMapOf<String, String>()
         for (raw in rawEvents) {
@@ -165,20 +171,27 @@ object PhoneUsageRepository {
     suspend fun loadWeeklyUsage(
         context: Context,
         isEnglish: Boolean = false,
-        forceRefresh: Boolean = false
-    ): WeeklyUsageSummary = withContext(Dispatchers.IO) {
+        forceRefresh: Boolean = false,
+        maxDays: Int = 30
+    ): WeeklyUsageSummary = withContext(usageDispatcher) {
+        val safeDays = maxDays.coerceIn(7, 30)
         val zoneId = ZoneId.systemDefault()
         val nowZoned = ZonedDateTime.now(zoneId)
         val logicalToday = if (nowZoned.hour < 6) nowZoned.toLocalDate().minusDays(1) else nowZoned.toLocalDate()
         val cacheKey = "${logicalToday}_$isEnglish"
         val nowMs = System.currentTimeMillis()
         val existing = cachedWeekly
-        if (!forceRefresh && existing != null && cachedWeeklyKey == cacheKey && (nowMs - cachedWeeklyAtMs) < WEEKLY_CACHE_TTL_MS) {
+        if (!forceRefresh &&
+            existing != null &&
+            cachedWeeklyKey == cacheKey &&
+            cachedWeeklyDays >= safeDays &&
+            (nowMs - cachedWeeklyAtMs) < WEEKLY_CACHE_TTL_MS
+        ) {
             return@withContext existing
         }
         val locale = if (isEnglish) Locale.ENGLISH else Locale.forLanguageTag("vi-VN")
-        val dateFmt = java.time.format.DateTimeFormatter.ofPattern("dd/MM")
-        val rawEntries = (29 downTo 0).map { offset ->
+        val dateFmt = DateTimeFormatter.ofPattern("dd/MM")
+        val rawEntries = ((safeDays - 1) downTo 0).map { offset ->
             async {
                 val daily = loadDailyUsage(context, offset, isEnglish)
                 val date = logicalToday.minusDays(offset.toLong())
@@ -215,25 +228,36 @@ object PhoneUsageRepository {
         WeeklyUsageSummary(days = rawEntries.subList(startIdx, rawEntries.size)).also { summary ->
             cachedWeekly = summary
             cachedWeeklyKey = cacheKey
+            cachedWeeklyDays = safeDays
             cachedWeeklyAtMs = System.currentTimeMillis()
         }
     }
 
+    fun getCachedAppIcon(packageName: String): ImageBitmap? = appIconCache.get(packageName)
+
+    suspend fun loadAppIconBitmapAsync(context: Context, packageName: String): ImageBitmap? =
+        appIconCache.get(packageName) ?: withContext(Dispatchers.IO) {
+            loadAppIconBitmap(context, packageName)
+        }
+
     fun loadAppIconBitmap(context: Context, packageName: String): ImageBitmap? {
+        appIconCache.get(packageName)?.let { return it }
         return try {
             val drawable = context.packageManager.getApplicationIcon(packageName)
             val bitmap = if (drawable is BitmapDrawable && drawable.bitmap != null) {
                 drawable.bitmap
             } else {
-                val width = drawable.intrinsicWidth.coerceAtLeast(64)
-                val height = drawable.intrinsicHeight.coerceAtLeast(64)
+                val width = drawable.intrinsicWidth.coerceIn(48, 96)
+                val height = drawable.intrinsicHeight.coerceIn(48, 96)
                 val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
                 val canvas = Canvas(bmp)
                 drawable.setBounds(0, 0, canvas.width, canvas.height)
                 drawable.draw(canvas)
                 bmp
             }
-            bitmap.asImageBitmap()
+            bitmap.asImageBitmap().also { img ->
+                appIconCache.put(packageName, img)
+            }
         } catch (_: Exception) {
             null
         }

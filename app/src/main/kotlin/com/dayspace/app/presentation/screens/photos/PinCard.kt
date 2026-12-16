@@ -120,6 +120,7 @@ fun PinterestPinCard(
                 path = image.localFilePath,
                 contentDescription = image.title.ifBlank { "Pin" },
                 contentScale = ContentScale.Crop,
+                targetSizePx = if (compactMode) 360 else 540,
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(displayRatio)

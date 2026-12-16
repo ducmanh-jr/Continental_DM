@@ -26,10 +26,20 @@ import com.dayspace.app.domain.model.DailyExpirationHelper
 import com.dayspace.app.domain.model.GoalScope
 import com.dayspace.app.domain.model.Home3SamplePosts
 import com.dayspace.app.domain.model.MotivationalQuotes
+import com.dayspace.app.domain.model.SearchEntityScope
+import com.dayspace.app.domain.model.SearchStatusScope
 import com.dayspace.app.domain.model.TaskPriority
 import com.dayspace.app.domain.model.TaskStatus
+import com.dayspace.app.domain.model.buildFtsMatchQuery
 import com.dayspace.app.domain.model.buildMarkdownVaultEntries
+import com.dayspace.app.domain.model.buildSqlLikePattern
+import com.dayspace.app.domain.model.containsExternalLink
+import com.dayspace.app.domain.model.matchesSearchTags
+import com.dayspace.app.domain.model.matchesSearchTerms
+import com.dayspace.app.domain.model.parseSearchQuery
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -45,6 +55,18 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 class DaySpaceRepository(private val context: Context) {
+    data class GlobalSearchResult(
+        val totalMatches: Int = 0,
+        val posts: List<FeedPostEntity> = emptyList(),
+        val tasks: List<TaskEntity> = emptyList(),
+        val journals: List<DailyJournalEntity> = emptyList(),
+        val notes: List<NoteEntity> = emptyList(),
+        val goals: List<GoalEntity> = emptyList(),
+        val expenses: List<ExpenseEntity> = emptyList(),
+        val images: List<CollectionImageEntity> = emptyList(),
+        val usedFts: Boolean = false
+    )
+
     private val db = DaySpaceDatabase.getInstance(context)
     private val imageStorage = LocalImageStorage(context)
     private val journalMutex = Mutex()
@@ -52,17 +74,214 @@ class DaySpaceRepository(private val context: Context) {
     val tasks: Flow<List<TaskEntity>> = db.taskDao().observeAll()
     val journals: Flow<List<DailyJournalEntity>> = db.dailyJournalDao().observeAll()
     val feedPosts: Flow<List<FeedPostEntity>> = db.feedPostDao().observeAll()
+    val totalFeedPostsCount: Flow<Int> = db.feedPostDao().observeCount()
     val goals: Flow<List<GoalEntity>> = db.goalDao().observeAll()
     val habits: Flow<List<HabitEntity>> = db.habitDao().observeHabits()
     val habitRecords: Flow<List<HabitRecordEntity>> = db.habitDao().observeRecords()
     val calendarEvents: Flow<List<CalendarEventEntity>> = db.calendarEventDao().observeAll()
     val collections: Flow<List<CollectionEntity>> = db.collectionDao().observeCollections()
     val collectionImages: Flow<List<CollectionImageEntity>> = db.collectionDao().observeImages()
+    val totalCollectionImagesCount: Flow<Int> = db.collectionDao().observeImageCount()
     val notes: Flow<List<NoteEntity>> = db.noteDao().observeActive()
+    val totalActiveNotesCount: Flow<Int> = db.noteDao().observeActiveCount()
     val trashedNotes: Flow<List<NoteEntity>> = db.noteDao().observeTrashed()
     val expenses: Flow<List<ExpenseEntity>> = db.expenseDao().observeAll()
     val settings: Flow<AppSettingsEntity> = db.appSettingsDao().observeSettings().map {
         it ?: AppSettingsEntity()
+    }
+
+    fun observeFeedPosts(limit: Int): Flow<List<FeedPostEntity>> = db.feedPostDao().observePage(limit)
+    fun observeCollectionImages(limit: Int): Flow<List<CollectionImageEntity>> = db.collectionDao().observeImagesPage(limit)
+    fun observeActiveNotes(limit: Int): Flow<List<NoteEntity>> = db.noteDao().observeActivePage(limit)
+
+    suspend fun searchAll(rawQuery: String, perSectionLimit: Int = 40): GlobalSearchResult = withContext(Dispatchers.IO) {
+        val q = rawQuery.trim()
+        if (q.isEmpty()) return@withContext GlobalSearchResult()
+
+        val parsed = parseSearchQuery(q)
+        val ftsQuery = buildFtsMatchQuery(parsed.freeTerms, parsed.tags)
+        val likePattern = buildSqlLikePattern(parsed.freeTerms.ifEmpty { parsed.tags })
+        val candidateLimit = (perSectionLimit * 5).coerceAtLeast(200)
+
+        val includePosts = parsed.scope == null || parsed.scope == SearchEntityScope.POST || parsed.scope == SearchEntityScope.LINK
+        val includeTasks = parsed.scope == null || parsed.scope == SearchEntityScope.TASK || parsed.scope == SearchEntityScope.LINK
+        val includeJournals = parsed.scope == null || parsed.scope == SearchEntityScope.JOURNAL || parsed.scope == SearchEntityScope.LINK
+        val includeNotes = parsed.scope == null || parsed.scope == SearchEntityScope.NOTE || parsed.scope == SearchEntityScope.CODE || parsed.scope == SearchEntityScope.LINK
+        val includeGoals = parsed.scope == null || parsed.scope == SearchEntityScope.GOAL
+        val includeExpenses = parsed.scope == null || parsed.scope == SearchEntityScope.EXPENSE
+        val includePhotos = parsed.scope == null || parsed.scope == SearchEntityScope.PHOTO
+
+        coroutineScope {
+            val postsDeferred = async {
+                if (!includePosts || parsed.status != null || parsed.onlyStarred) return@async emptyList()
+                val candidates = queryCandidates(
+                    ftsQuery = ftsQuery,
+                    likePattern = likePattern,
+                    ftsCall = { db.feedPostDao().searchFts(it, candidateLimit) },
+                    likeCall = { db.feedPostDao().searchLike(it, candidateLimit) },
+                    recentCall = { db.feedPostDao().getRecentForSearch(candidateLimit) }
+                )
+                candidates.filter { post ->
+                    (parsed.scope != SearchEntityScope.LINK || containsExternalLink(post.content)) &&
+                        matchesSearchTerms(post.content, parsed.freeTerms) &&
+                        matchesSearchTags("", post.content, parsed.tags)
+                }
+            }
+            val tasksDeferred = async {
+                if (!includeTasks) return@async emptyList()
+                val candidates = queryCandidates(
+                    ftsQuery = ftsQuery,
+                    likePattern = likePattern,
+                    ftsCall = { db.taskDao().searchFts(it, candidateLimit) },
+                    likeCall = { db.taskDao().searchLike(it, candidateLimit) },
+                    recentCall = { db.taskDao().getRecentForSearch(candidateLimit) }
+                )
+                candidates.filter { t ->
+                    val statusOk = when (parsed.status) {
+                        SearchStatusScope.TODO -> t.status != TaskStatus.DONE.name && t.status != TaskStatus.FAILED.name
+                        SearchStatusScope.DONE -> t.status == TaskStatus.DONE.name
+                        SearchStatusScope.FAILED -> t.status == TaskStatus.FAILED.name
+                        null -> true
+                    }
+                    val starOk = !parsed.onlyStarred || t.isImportant
+                    val linkOk = parsed.scope != SearchEntityScope.LINK || containsExternalLink(t.description) || containsExternalLink(t.title)
+                    val hay = "${t.title} ${t.category} ${t.description} ${t.tags}"
+                    statusOk && starOk && linkOk &&
+                        matchesSearchTerms(hay, parsed.freeTerms) &&
+                        matchesSearchTags(t.tags, hay, parsed.tags)
+                }
+            }
+            val journalsDeferred = async {
+                if (!includeJournals || parsed.status != null) return@async emptyList()
+                val candidates = queryCandidates(
+                    ftsQuery = ftsQuery,
+                    likePattern = likePattern,
+                    ftsCall = { db.dailyJournalDao().searchFts(it, candidateLimit) },
+                    likeCall = { db.dailyJournalDao().searchLike(it, candidateLimit) },
+                    recentCall = { db.dailyJournalDao().getRecentForSearch(candidateLimit) }
+                )
+                candidates.filter { j ->
+                    val starOk = !parsed.onlyStarred || j.rating >= 4
+                    val hay = "${j.dateKey} ${j.completedSummary} ${j.freeNotes} ${j.lessonsLearned} ${j.tomorrowGoal1}"
+                    val linkOk = parsed.scope != SearchEntityScope.LINK || containsExternalLink(hay)
+                    starOk && linkOk &&
+                        matchesSearchTerms(hay, parsed.freeTerms) &&
+                        matchesSearchTags("", hay, parsed.tags)
+                }
+            }
+            val notesDeferred = async {
+                if (!includeNotes || parsed.status != null) return@async emptyList()
+                val candidates = queryCandidates(
+                    ftsQuery = ftsQuery,
+                    likePattern = likePattern,
+                    ftsCall = { db.noteDao().searchActiveFts(it, candidateLimit) },
+                    likeCall = { db.noteDao().searchActiveLike(it, candidateLimit) },
+                    recentCall = { db.noteDao().getRecentActiveForSearch(candidateLimit) }
+                )
+                candidates.filter { n ->
+                    val codeOk = parsed.scope != SearchEntityScope.CODE || n.noteType == "SNIPPET" || n.content.contains("```")
+                    val starOk = !parsed.onlyStarred || n.isStarred
+                    val hay = "${n.title} ${n.content} ${n.tags} ${n.folderName}"
+                    val linkOk = parsed.scope != SearchEntityScope.LINK || containsExternalLink(hay)
+                    codeOk && starOk && linkOk &&
+                        matchesSearchTerms(hay, parsed.freeTerms) &&
+                        matchesSearchTags(n.tags, hay, parsed.tags)
+                }
+            }
+            val goalsDeferred = async {
+                if (!includeGoals) return@async emptyList()
+                val candidates = queryCandidates(
+                    ftsQuery = ftsQuery,
+                    likePattern = likePattern,
+                    ftsCall = { db.goalDao().searchFts(it, candidateLimit) },
+                    likeCall = { db.goalDao().searchLike(it, candidateLimit) },
+                    recentCall = { db.goalDao().getRecentForSearch(candidateLimit) }
+                )
+                candidates.filter { g ->
+                    val statusOk = when (parsed.status) {
+                        SearchStatusScope.DONE -> g.status == TaskStatus.DONE.name || g.progressPercent >= 100
+                        SearchStatusScope.TODO -> g.status != TaskStatus.DONE.name && g.progressPercent < 100
+                        SearchStatusScope.FAILED -> g.status == TaskStatus.FAILED.name
+                        null -> true
+                    }
+                    val starOk = !parsed.onlyStarred || g.isStarred
+                    val hay = "${g.title} ${g.description}"
+                    statusOk && starOk &&
+                        matchesSearchTerms(hay, parsed.freeTerms) &&
+                        matchesSearchTags("", hay, parsed.tags)
+                }
+            }
+            val expensesDeferred = async {
+                if (!includeExpenses || parsed.status != null || parsed.onlyStarred || parsed.tags.isNotEmpty()) return@async emptyList()
+                val candidates = queryCandidates(
+                    ftsQuery = ftsQuery,
+                    likePattern = likePattern,
+                    ftsCall = { db.expenseDao().searchFts(it, candidateLimit) },
+                    likeCall = { db.expenseDao().searchLike(it, candidateLimit) },
+                    recentCall = { db.expenseDao().getRecentForSearch(candidateLimit) }
+                )
+                candidates.filter { e ->
+                    matchesSearchTerms("${e.title} ${e.category} ${e.note}", parsed.freeTerms)
+                }
+            }
+            val imagesDeferred = async {
+                if (!includePhotos || parsed.status != null) return@async emptyList()
+                val candidates = queryCandidates(
+                    ftsQuery = ftsQuery,
+                    likePattern = likePattern,
+                    ftsCall = { db.collectionDao().searchImagesFts(it, candidateLimit) },
+                    likeCall = { db.collectionDao().searchImagesLike(it, candidateLimit) },
+                    recentCall = { db.collectionDao().getRecentImagesForSearch(candidateLimit) }
+                )
+                candidates.filter { img ->
+                    val starOk = !parsed.onlyStarred || img.isFavorite || img.isPinned
+                    val hay = "${img.title} ${img.tags} ${img.description}"
+                    starOk &&
+                        matchesSearchTerms(hay, parsed.freeTerms) &&
+                        matchesSearchTags(img.tags, hay, parsed.tags)
+                }
+            }
+
+            val posts = postsDeferred.await()
+            val tasksRes = tasksDeferred.await()
+            val journalsRes = journalsDeferred.await()
+            val notesRes = notesDeferred.await()
+            val goalsRes = goalsDeferred.await()
+            val expensesRes = expensesDeferred.await()
+            val imagesRes = imagesDeferred.await()
+            val total = posts.size + tasksRes.size + journalsRes.size + notesRes.size +
+                goalsRes.size + expensesRes.size + imagesRes.size
+
+            GlobalSearchResult(
+                totalMatches = total,
+                posts = posts.take(perSectionLimit),
+                tasks = tasksRes.take(perSectionLimit),
+                journals = journalsRes.take(perSectionLimit),
+                notes = notesRes.take(perSectionLimit),
+                goals = goalsRes.take(perSectionLimit),
+                expenses = expensesRes.take(perSectionLimit),
+                images = imagesRes.take(perSectionLimit),
+                usedFts = ftsQuery != null
+            )
+        }
+    }
+
+    private suspend inline fun <T> queryCandidates(
+        ftsQuery: String?,
+        likePattern: String?,
+        crossinline ftsCall: suspend (String) -> List<T>,
+        crossinline likeCall: suspend (String) -> List<T>,
+        crossinline recentCall: suspend () -> List<T>
+    ): List<T> {
+        if (ftsQuery != null) {
+            val ftsHits = runCatching { ftsCall(ftsQuery) }.getOrElse { emptyList() }
+            if (ftsHits.isNotEmpty() || likePattern == null) return ftsHits
+            return runCatching { likeCall(likePattern) }.getOrElse { emptyList() }
+        }
+        if (likePattern != null) {
+            return runCatching { likeCall(likePattern) }.getOrElse { emptyList() }
+        }
+        return runCatching { recentCall() }.getOrElse { emptyList() }
     }
 
     fun observeJournalByDate(dateKey: String): Flow<List<DailyJournalEntity>> =
@@ -117,22 +336,26 @@ class DaySpaceRepository(private val context: Context) {
         zoneId: ZoneId = ZoneId.systemDefault()
     ) = withContext(Dispatchers.IO) {
         val dayStartMillis = DailyExpirationHelper.logicalDayStartMillis(nowMillis, zoneId)
-        val tasks = db.taskDao().getAllOnce()
-        for (task in tasks) {
-            if (DailyExpirationHelper.isExpiredSingleDayTask(task, dayStartMillis, zoneId)) {
-                db.taskDao().upsert(task.copy(status = TaskStatus.DONE.name, updatedAt = nowMillis))
-            }
+        val expiredTasks = db.taskDao().getAllOnce().filter {
+            DailyExpirationHelper.isExpiredSingleDayTask(it, dayStartMillis, zoneId)
         }
-        val goals = db.goalDao().getAllOnce()
-        for (goal in goals) {
-            if (DailyExpirationHelper.isExpiredSingleDayGoal(goal, dayStartMillis, zoneId)) {
-                db.goalDao().upsert(
-                    goal.copy(
-                        status = TaskStatus.DONE.name,
-                        progressPercent = 100,
-                        updatedAt = nowMillis
+        val expiredGoals = db.goalDao().getAllOnce().filter {
+            DailyExpirationHelper.isExpiredSingleDayGoal(it, dayStartMillis, zoneId)
+        }
+        if (expiredTasks.isNotEmpty() || expiredGoals.isNotEmpty()) {
+            db.withTransaction {
+                expiredTasks.forEach { task ->
+                    db.taskDao().upsert(task.copy(status = TaskStatus.DONE.name, updatedAt = nowMillis))
+                }
+                expiredGoals.forEach { goal ->
+                    db.goalDao().upsert(
+                        goal.copy(
+                            status = TaskStatus.DONE.name,
+                            progressPercent = 100,
+                            updatedAt = nowMillis
+                        )
                     )
-                )
+                }
             }
         }
     }
@@ -166,7 +389,6 @@ class DaySpaceRepository(private val context: Context) {
 
     suspend fun deleteJournal(journal: DailyJournalEntity) {
         db.dailyJournalDao().delete(journal)
-        cleanupOrphanedStorage()
     }
 
     suspend fun getJournalByDateOnce(dateKey: String): DailyJournalEntity? =
@@ -185,7 +407,6 @@ class DaySpaceRepository(private val context: Context) {
 
     suspend fun deleteFeedPost(post: FeedPostEntity) {
         db.feedPostDao().delete(post)
-        cleanupOrphanedStorage()
     }
 
     // Goals
@@ -353,21 +574,23 @@ class DaySpaceRepository(private val context: Context) {
 
                 val batchNow = System.currentTimeMillis()
                 val total = importedResults.size
-                importedResults.forEachIndexed { index, saved ->
-                    val batchTimestamp = batchNow - (total - 1 - index).toLong()
-                    db.collectionDao().upsertImage(
-                        CollectionImageEntity(
-                            collectionId = boardId,
-                            localFilePath = saved.absolutePath,
-                            title = "",
-                            description = "",
-                            tags = "",
-                            aspectRatio = saved.aspectRatio,
-                            createdAt = batchTimestamp
-                        )
-                    )
-                }
                 if (total > 0) {
+                    db.withTransaction {
+                        importedResults.forEachIndexed { index, saved ->
+                            val batchTimestamp = batchNow - (total - 1 - index).toLong()
+                            db.collectionDao().upsertImage(
+                                CollectionImageEntity(
+                                    collectionId = boardId,
+                                    localFilePath = saved.absolutePath,
+                                    title = "",
+                                    description = "",
+                                    tags = "",
+                                    aspectRatio = saved.aspectRatio,
+                                    createdAt = batchTimestamp
+                                )
+                            )
+                        }
+                    }
                     boardsCreated++
                     totalImported += total
                 }
@@ -457,19 +680,23 @@ class DaySpaceRepository(private val context: Context) {
 
         val batchNow = System.currentTimeMillis()
         val total = importedResults.size
-        importedResults.forEachIndexed { index, saved ->
-            val batchTimestamp = batchNow - (total - 1 - index).toLong()
-            db.collectionDao().upsertImage(
-                CollectionImageEntity(
-                    collectionId = boardId,
-                    localFilePath = saved.absolutePath,
-                    title = "",
-                    description = "",
-                    tags = "",
-                    aspectRatio = saved.aspectRatio,
-                    createdAt = batchTimestamp
-                )
-            )
+        if (total > 0) {
+            db.withTransaction {
+                importedResults.forEachIndexed { index, saved ->
+                    val batchTimestamp = batchNow - (total - 1 - index).toLong()
+                    db.collectionDao().upsertImage(
+                        CollectionImageEntity(
+                            collectionId = boardId,
+                            localFilePath = saved.absolutePath,
+                            title = "",
+                            description = "",
+                            tags = "",
+                            aspectRatio = saved.aspectRatio,
+                            createdAt = batchTimestamp
+                        )
+                    )
+                }
+            }
         }
         folderName to total
     }

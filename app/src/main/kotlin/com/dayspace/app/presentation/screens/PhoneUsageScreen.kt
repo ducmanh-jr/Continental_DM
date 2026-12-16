@@ -65,6 +65,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -1667,8 +1668,13 @@ private fun AppUsageRowCard(
 ) {
     val context = LocalContext.current
     val reduceMotion = LocalReduceMotion.current
-    val iconBitmap: ImageBitmap? = remember(app.packageName) {
-        PhoneUsageRepository.loadAppIconBitmap(context, app.packageName)
+    val iconBitmap by produceState(
+        initialValue = PhoneUsageRepository.getCachedAppIcon(app.packageName),
+        key1 = app.packageName
+    ) {
+        if (value == null) {
+            value = PhoneUsageRepository.loadAppIconBitmapAsync(context, app.packageName)
+        }
     }
 
     val targetProgress = (app.totalMillis.toFloat() / maxAppMillis.toFloat()).coerceIn(0.03f, 1f)
@@ -1689,9 +1695,10 @@ private fun AppUsageRowCard(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            if (iconBitmap != null) {
+            val resolvedIcon = iconBitmap
+            if (resolvedIcon != null) {
                 Image(
-                    bitmap = iconBitmap,
+                    bitmap = resolvedIcon,
                     contentDescription = app.appName,
                     modifier = Modifier
                         .size(38.dp)

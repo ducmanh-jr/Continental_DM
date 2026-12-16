@@ -68,13 +68,16 @@ import com.dayspace.app.domain.model.UtilityFolderType
 import com.dayspace.app.widget.refreshAllContinentalWidgets
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -125,13 +128,16 @@ data class DaySpaceUiState(
     val tasks: List<TaskEntity> = emptyList(),
     val journals: List<DailyJournalEntity> = emptyList(),
     val feedPosts: List<FeedPostEntity> = emptyList(),
+    val totalFeedPostsCount: Int = 0,
     val goals: List<GoalEntity> = emptyList(),
     val habits: List<HabitEntity> = emptyList(),
     val habitRecords: List<HabitRecordEntity> = emptyList(),
     val calendarEvents: List<CalendarEventEntity> = emptyList(),
     val collections: List<CollectionEntity> = emptyList(),
     val collectionImages: List<CollectionImageEntity> = emptyList(),
+    val totalCollectionImagesCount: Int = 0,
     val notes: List<NoteEntity> = emptyList(),
+    val totalNotesCount: Int = 0,
     val trashedNotes: List<NoteEntity> = emptyList(),
     val expenses: List<ExpenseEntity> = emptyList(),
     val settings: AppSettingsEntity = AppSettingsEntity(),
@@ -151,6 +157,12 @@ data class DaySpaceUiState(
     val customSpaces: List<CustomHomeSpace> = emptyList()
 ) {
     val isEnglish: Boolean get() = settings.language == AppLanguage.EN.code
+    val effectiveFeedPostsCount: Int get() = maxOf(totalFeedPostsCount, feedPosts.size)
+    val effectivePhotosCount: Int get() = maxOf(totalCollectionImagesCount, collectionImages.size)
+    val effectiveNotesCount: Int get() = maxOf(totalNotesCount, notes.size)
+    val hasMoreFeedPosts: Boolean get() = totalFeedPostsCount > feedPosts.size
+    val hasMorePhotos: Boolean get() = totalCollectionImagesCount > collectionImages.size
+    val hasMoreNotes: Boolean get() = totalNotesCount > notes.size
 }
 
 class DaySpaceViewModel(application: Application) : AndroidViewModel(application) {
@@ -189,6 +201,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     )
     private val _pendingSharePayload = MutableStateFlow<IncomingSharePayload?>(null)
     private val _focusSession = MutableStateFlow<FocusSessionState?>(null)
+    val focusSession: StateFlow<FocusSessionState?> = _focusSession.asStateFlow()
     private val _reduceMotion = MutableStateFlow(uiPrefs.getBoolean("reduce_motion", false))
     private val _celebrationCounter = MutableStateFlow(0)
     private val _activeHomePage = MutableStateFlow(1)
@@ -208,29 +221,52 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private var focusSegmentStartElapsedMs: Long = 0L
     private var focusAccumulatedBeforeSegmentSec: Int = 0
     private var lastUpdateCheckMillis = 0L
+    @Volatile private var lastSyncedWidgetSnapshot: WidgetSnapshotData? = null
+    private val _feedPostsLimit = MutableStateFlow(80)
+    private val _photosLimit = MutableStateFlow(120)
+    private val _notesLimit = MutableStateFlow(120)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val pagedFeedPosts = _feedPostsLimit.flatMapLatest { repo.observeFeedPosts(it) }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val pagedPhotos = _photosLimit.flatMapLatest { repo.observeCollectionImages(it) }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val pagedNotes = _notesLimit.flatMapLatest { repo.observeActiveNotes(it) }
 
     init {
         viewModelScope.launch {
             runCatching {
-                val loadedProfile = withContext(Dispatchers.IO) { GoProfileStorage.load(getApplication()) }
-                val loadedNotebook = withContext(Dispatchers.IO) { NotebookStorage.load(getApplication()) }
-                val loadedApex = withContext(Dispatchers.IO) { ApexBehavioralStorage.load(getApplication()) }
-                _goProfile.value = loadedProfile
-                _notebookData.value = loadedNotebook
-                _apexState.value = loadedApex
-
-                val currentSettings = repo.getSettingsOnce()
+                val currentSettings = withContext(Dispatchers.IO) { repo.getSettingsOnce() }
                 val hasPin = isValidSavedPin(currentSettings.pinCode)
                 uiPrefs.edit().putBoolean("has_pin_lock", hasPin).apply()
                 if (!hasPin) {
                     _isPinUnlocked.value = true
                 }
                 _isSettingsLoaded.value = true
-                DailyNotificationManager.scheduleAll(getApplication(), currentSettings)
-                repo.completeExpiredDailyItems()
-                repo.seedHomeSpacesIfNeeded()
-                repo.cleanupOrphanedStorage()
-                _storageBytes.value = repo.getImageStorageBytes()
+
+                val profileDeferred = async(Dispatchers.IO) { GoProfileStorage.load(getApplication()) }
+                val notebookDeferred = async(Dispatchers.IO) { NotebookStorage.load(getApplication()) }
+                val apexDeferred = async(Dispatchers.IO) { ApexBehavioralStorage.load(getApplication()) }
+
+                _goProfile.value = profileDeferred.await()
+                _notebookData.value = notebookDeferred.await()
+                _apexState.value = apexDeferred.await()
+
+                withContext(Dispatchers.IO) {
+                    DailyNotificationManager.scheduleAll(getApplication(), currentSettings)
+                    delay(2_500L)
+                    repo.completeExpiredDailyItems()
+                    repo.seedHomeSpacesIfNeeded()
+                    val nowMs = System.currentTimeMillis()
+                    val lastCleanupMs = uiPrefs.getLong("last_orphan_cleanup_ms", 0L)
+                    if (nowMs - lastCleanupMs >= 24L * 60L * 60L * 1000L) {
+                        repo.cleanupOrphanedStorage()
+                        uiPrefs.edit().putLong("last_orphan_cleanup_ms", nowMs).apply()
+                    }
+                    _storageBytes.value = repo.getImageStorageBytes()
+                }
             }.onFailure {
                 _isSettingsLoaded.value = true
             }
@@ -239,7 +275,7 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     }
 
     private val coreDataFlow = combine(
-        combine(repo.tasks, repo.journals, repo.feedPosts) { t, j, p -> Triple(t, j, p) },
+        combine(repo.tasks, repo.journals, pagedFeedPosts) { t, j, p -> Triple(t, j, p) },
         repo.goals,
         repo.habits,
         repo.habitRecords
@@ -250,11 +286,19 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private val secondaryDataFlow = combine(
         repo.calendarEvents,
         repo.collections,
-        repo.collectionImages,
-        repo.notes,
+        pagedPhotos,
+        pagedNotes,
         repo.trashedNotes
     ) { events, collections, images, notes, trashed ->
         SecondaryData(events, collections, images, notes, trashed)
+    }
+
+    private val totalsFlow = combine(
+        repo.totalFeedPostsCount,
+        repo.totalCollectionImagesCount,
+        repo.totalActiveNotesCount
+    ) { feedCount, photosCount, notesCount ->
+        Triple(feedCount, photosCount, notesCount)
     }
 
     private val uiFlagsFlow = combine(
@@ -265,11 +309,10 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         combine(
             _isSearchActive,
             _pendingSharePayload,
-            _focusSession,
             _reduceMotion,
             combine(_celebrationCounter, _activeHomePage, _customSpaces) { c, page, spaces -> Triple(c, page, spaces) }
-        ) { searchActive, sharePayload, focus, reduceMotion, (celebrationCounter, activeHomePage, customSpaces) ->
-            UiExtraFlags(searchActive, sharePayload, focus, reduceMotion, celebrationCounter, activeHomePage, customSpaces)
+        ) { searchActive, sharePayload, reduceMotion, (celebrationCounter, activeHomePage, customSpaces) ->
+            UiExtraFlags(searchActive, sharePayload, reduceMotion, celebrationCounter, activeHomePage, customSpaces)
         }
     ) { tab, folder, journalTarget, query, extra ->
         UiFlags(
@@ -279,7 +322,6 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             query = query,
             searchActive = extra.searchActive,
             pendingSharePayload = extra.pendingSharePayload,
-            focusSession = extra.focusSession,
             reduceMotion = extra.reduceMotion,
             celebrationCounter = extra.celebrationCounter,
             activeHomePage = extra.activeHomePage,
@@ -329,9 +371,10 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         coreDataFlow,
         secondaryDataFlow,
         repo.expenses,
-        repo.settings,
+        combine(repo.settings, totalsFlow) { s, t -> s to t },
         combine(uiFlagsFlow, modalFlagsFlow) { u, m -> u to m }
-    ) { core, sec, expenses, settings, (ui, modal) ->
+    ) { core, sec, expenses, (settings, totals), (ui, modal) ->
+        val (feedCount, photosCount, notesCount) = totals
         DaySpaceUiState(
             selectedTab = ui.tab,
             openFolder = ui.folder,
@@ -346,13 +389,16 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             tasks = core.tasks,
             journals = core.journals,
             feedPosts = core.feedPosts,
+            totalFeedPostsCount = feedCount,
             goals = core.goals,
             habits = core.habits,
             habitRecords = core.records,
             calendarEvents = sec.events,
             collections = sec.collections,
             collectionImages = sec.images,
+            totalCollectionImagesCount = photosCount,
             notes = sec.notes,
+            totalNotesCount = notesCount,
             trashedNotes = sec.trashed,
             expenses = expenses,
             settings = settings,
@@ -365,7 +411,6 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
             pendingFolderInspection = modal.pendingFolderInspection,
             hiddenHomeFeedKeys = modal.hiddenHomeFeedKeys,
             pendingSharePayload = ui.pendingSharePayload,
-            focusSession = ui.focusSession,
             reduceMotion = ui.reduceMotion,
             celebrationCounter = ui.celebrationCounter,
             activeHomePage = ui.activeHomePage,
@@ -415,6 +460,33 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     fun updateSearchQuery(query: String) {
         _searchQuery.value = query
     }
+
+    fun loadMoreFeedPosts(step: Int = 80) {
+        val current = _feedPostsLimit.value
+        val total = uiState.value.totalFeedPostsCount
+        if (current < total) {
+            _feedPostsLimit.value = (current + step).coerceAtMost((total + step).coerceAtLeast(current + step))
+        }
+    }
+
+    fun loadMorePhotos(step: Int = 120) {
+        val current = _photosLimit.value
+        val total = uiState.value.totalCollectionImagesCount
+        if (current < total) {
+            _photosLimit.value = (current + step).coerceAtMost((total + step).coerceAtLeast(current + step))
+        }
+    }
+
+    fun loadMoreNotes(step: Int = 120) {
+        val current = _notesLimit.value
+        val total = uiState.value.totalNotesCount
+        if (current < total) {
+            _notesLimit.value = (current + step).coerceAtMost((total + step).coerceAtLeast(current + step))
+        }
+    }
+
+    suspend fun searchGlobal(rawQuery: String): DaySpaceRepository.GlobalSearchResult =
+        repo.searchAll(rawQuery)
 
     fun setCreateSheetOpen(open: Boolean) {
         _isCreateSheetOpen.value = open
@@ -1050,18 +1122,21 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         nextCapsuleDays: Int?,
         isEnglish: Boolean
     ) {
+        val snapshot = WidgetSnapshotData(
+            progressPercent = progressPercent,
+            topStreak = topStreak,
+            moodLabelVi = moodLabelVi,
+            moodLabelEn = moodLabelEn,
+            topTasks = topTasks,
+            nextCapsuleDays = nextCapsuleDays,
+            isEnglish = isEnglish
+        )
+        if (lastSyncedWidgetSnapshot == snapshot) return
+        lastSyncedWidgetSnapshot = snapshot
         viewModelScope.launch(Dispatchers.IO) {
             ApexBehavioralStorage.saveWidgetSnapshot(
                 context = getApplication(),
-                snapshot = WidgetSnapshotData(
-                    progressPercent = progressPercent,
-                    topStreak = topStreak,
-                    moodLabelVi = moodLabelVi,
-                    moodLabelEn = moodLabelEn,
-                    topTasks = topTasks,
-                    nextCapsuleDays = nextCapsuleDays,
-                    isEnglish = isEnglish
-                )
+                snapshot = snapshot
             )
             refreshAllContinentalWidgets(getApplication())
         }
@@ -1881,7 +1956,6 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
     private data class UiExtraFlags(
         val searchActive: Boolean,
         val pendingSharePayload: IncomingSharePayload?,
-        val focusSession: FocusSessionState?,
         val reduceMotion: Boolean,
         val celebrationCounter: Int,
         val activeHomePage: Int,
@@ -1895,7 +1969,6 @@ class DaySpaceViewModel(application: Application) : AndroidViewModel(application
         val query: String,
         val searchActive: Boolean,
         val pendingSharePayload: IncomingSharePayload?,
-        val focusSession: FocusSessionState?,
         val reduceMotion: Boolean,
         val celebrationCounter: Int,
         val activeHomePage: Int,

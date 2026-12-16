@@ -81,18 +81,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -131,11 +135,22 @@ import com.dayspace.app.data.update.UpdateDownloadState
 import com.dayspace.app.data.usage.PhoneUsageRepository
 import com.dayspace.app.domain.model.ApexBehavioralEngine
 import com.dayspace.app.domain.model.AppThemeMode
+import com.dayspace.app.domain.model.CharacterProfileSnapshot
 import com.dayspace.app.domain.model.CompanionMood
+import com.dayspace.app.domain.model.DailyMomentChip
+import com.dayspace.app.domain.model.DailyMomentumSnapshot
+import com.dayspace.app.domain.model.DailyQuestItem
 import com.dayspace.app.domain.model.EngagementEngine
 import com.dayspace.app.domain.model.FreshStartAction
+import com.dayspace.app.domain.model.FreshStartPrompt
 import com.dayspace.app.domain.model.GoalScope
+import com.dayspace.app.domain.model.LifeHeatmapSummary
+import com.dayspace.app.domain.model.MoodCheckInEntry
+import com.dayspace.app.domain.model.MorningReadinessSnapshot
+import com.dayspace.app.domain.model.PhoenixRecoveryState
+import com.dayspace.app.domain.model.ResurfacedKnowledge
 import com.dayspace.app.domain.model.TaskStatus
+import com.dayspace.app.domain.model.UlyssesPact
 import com.dayspace.app.domain.model.UlyssesPactStatus
 import com.dayspace.app.domain.model.MainTab
 import com.dayspace.app.domain.model.NotebookKind
@@ -439,13 +454,15 @@ private fun DaySpaceUnlockedContent(
         }
     }
 
-    val initials = state.settings.displayName
-        .split(Regex("\\s+"))
-        .filter { it.isNotBlank() }
-        .take(2)
-        .mapNotNull { it.firstOrNull()?.takeIf { ch -> ch.isLetterOrDigit() }?.uppercaseChar() }
-        .joinToString("")
-        .ifBlank { "CD" }
+    val initials = remember(state.settings.displayName) {
+        state.settings.displayName
+            .split(MAIN_WHITESPACE_REGEX)
+            .filter { it.isNotBlank() }
+            .take(2)
+            .mapNotNull { it.firstOrNull()?.takeIf { ch -> ch.isLetterOrDigit() }?.uppercaseChar() }
+            .joinToString("")
+            .ifBlank { "CD" }
+    }
 
     LaunchedEffect(portalController.highlightedDestination) {
         if (portalController.highlightedDestination != null) {
@@ -495,6 +512,7 @@ private fun DaySpaceUnlockedContent(
     val goChatMessages by viewModel.goChatMessages.collectAsStateWithLifecycle()
     val goProfile by viewModel.goProfile.collectAsStateWithLifecycle()
     val apexState by viewModel.apexState.collectAsStateWithLifecycle()
+    val focusSession by viewModel.focusSession.collectAsStateWithLifecycle()
     val flowSoundMode by viewModel.flowSoundMode.collectAsStateWithLifecycle()
     val flowSoundVolume by viewModel.flowSoundVolume.collectAsStateWithLifecycle()
     val pendingWidgetAction by viewModel.pendingWidgetAction.collectAsStateWithLifecycle()
@@ -537,36 +555,19 @@ private fun DaySpaceUnlockedContent(
         }
     }
 
-    val todayMoments = remember(
-        todayKey,
-        state.tasks,
-        state.habits,
-        state.habitRecords,
-        state.expenses,
-        state.collectionImages,
-        state.isEnglish
-    ) {
-        EngagementEngine.buildTodayMoments(
-            dateKey = todayKey,
-            tasks = state.tasks,
-            habits = state.habits,
-            habitRecords = state.habitRecords,
-            expenses = state.expenses,
-            images = state.collectionImages,
-            isEnglish = state.isEnglish
-        )
-    }
+    val activeSessionElapsedMinutes = (focusSession?.elapsedSeconds ?: 0) / 60
     val todayFocusMinutes = remember(
         todayKey,
         apexState.sanctuaryBlooms,
-        state.focusSession?.elapsedSeconds
+        activeSessionElapsedMinutes
     ) {
         apexState.sanctuaryBlooms
             .filter { it.dateKey == todayKey }
-            .sumOf { it.minutes } + ((state.focusSession?.elapsedSeconds ?: 0) / 60)
+            .sumOf { it.minutes } + activeSessionElapsedMinutes
     }
     var yesterdayScreenMinutes by remember(todayKey) { mutableStateOf<Int?>(null) }
     LaunchedEffect(todayKey, state.isEnglish) {
+        delay(1_800L)
         if (PhoneUsageRepository.hasUsageStatsPermission(context)) {
             yesterdayScreenMinutes = runCatching {
                 val summary = PhoneUsageRepository.loadDailyUsage(
@@ -578,72 +579,16 @@ private fun DaySpaceUnlockedContent(
             }.getOrNull()
         }
     }
-    val dailyMomentum = remember(
-        todayKey,
-        state.tasks,
-        state.habits,
-        state.habitRecords,
-        state.journals,
-        todayFocusMinutes,
-        goProfile.userTitle
-    ) {
-        EngagementEngine.computeDailyMomentum(
-            tasks = state.tasks,
-            habits = state.habits,
-            habitRecords = state.habitRecords,
-            journals = state.journals,
-            focusMinutesToday = todayFocusMinutes,
-            today = todayDate,
-            currentHour = LocalTime.now().hour,
-            userTitle = goProfile.userTitle
-        )
+
+    val selectedMorningEnergy = apexState.morningEnergyByDate[todayKey]
+    val morningEnergyDelta = when (selectedMorningEnergy) {
+        1 -> 8
+        -1 -> -10
+        else -> 0
     }
-    val resurfacedKnowledge = remember(
-        todayKey,
-        state.notes,
-        state.journals,
-        state.feedPosts,
-        dismissedResurfacedIds
-    ) {
-        EngagementEngine.pickSpacedResurfacingItem(
-            notes = state.notes,
-            journals = state.journals,
-            feedPosts = state.feedPosts,
-            dismissedIds = dismissedResurfacedIds,
-            today = todayDate
-        )
-    }
-    val freshStartPrompt = remember(
-        todayKey,
-        dailyMomentum.hasJournalToday,
-        dismissedFreshStartIds
-    ) {
-        EngagementEngine.computeFreshStartPrompt(
-            today = todayDate,
-            currentHour = LocalTime.now().hour,
-            hasJournalToday = dailyMomentum.hasJournalToday,
-            dismissedIds = dismissedFreshStartIds
-        )
-    }
-    val dynamicGoPrompts = remember(
-        todayKey,
-        state.tasks,
-        state.habits,
-        state.habitRecords,
-        state.journals,
-        state.isEnglish
-    ) {
-        EngagementEngine.buildDynamicGoPrompts(
-            tasks = state.tasks,
-            habits = state.habits,
-            habitRecords = state.habitRecords,
-            journals = state.journals,
-            today = todayDate,
-            currentHour = LocalTime.now().hour,
-            isEnglish = state.isEnglish
-        )
-    }
-    val characterProfile = remember(
+
+    val analytics by produceState(
+        initialValue = BehavioralAnalyticsBundle(),
         todayKey,
         state.tasks,
         state.goals,
@@ -653,123 +598,154 @@ private fun DaySpaceUnlockedContent(
         state.notes,
         state.expenses,
         state.collectionImages,
+        state.feedPosts,
         apexState,
-        todayFocusMinutes
-    ) {
-        ApexBehavioralEngine.computeCharacterProfile(
-            tasks = state.tasks,
-            goals = state.goals,
-            habits = state.habits,
-            habitRecords = state.habitRecords,
-            journals = state.journals,
-            notes = state.notes,
-            expenses = state.expenses,
-            images = state.collectionImages,
-            sanctuaryBlooms = apexState.sanctuaryBlooms,
-            timeCapsules = apexState.timeCapsules,
-            bonusXp = apexState.bonusXp,
-            today = todayDate,
-            focusMinutesToday = todayFocusMinutes,
-            bonusShields = apexState.bonusShields
-        )
-    }
-    val dailyQuests = remember(
-        todayKey,
-        state.tasks,
-        state.habits,
-        state.habitRecords,
-        state.journals,
-        todayFocusMinutes
-    ) {
-        ApexBehavioralEngine.buildDailyQuestTrio(
-            tasks = state.tasks,
-            habits = state.habits,
-            habitRecords = state.habitRecords,
-            journals = state.journals,
-            focusMinutesToday = todayFocusMinutes,
-            today = todayDate
-        )
-    }
-    val selectedMorningEnergy = apexState.morningEnergyByDate[todayKey]
-    val morningEnergyDelta = when (selectedMorningEnergy) {
-        1 -> 8
-        -1 -> -10
-        else -> 0
-    }
-    val morningReadiness = remember(
-        todayKey,
-        state.tasks,
-        state.habits,
-        state.habitRecords,
-        state.journals,
+        todayFocusMinutes,
+        goProfile.userTitle,
+        state.isEnglish,
+        dismissedResurfacedIds,
+        dismissedFreshStartIds,
         yesterdayScreenMinutes,
         morningEnergyDelta
     ) {
-        ApexBehavioralEngine.computeMorningReadiness(
-            tasks = state.tasks,
-            habits = state.habits,
-            habitRecords = state.habitRecords,
-            journals = state.journals,
-            yesterdayScreenMinutes = yesterdayScreenMinutes,
-            today = todayDate,
-            subjectiveEnergyDelta = morningEnergyDelta
-        )
-    }
-    val lifeHeatmap = remember(
-        todayKey,
-        state.tasks,
-        state.habitRecords,
-        state.journals,
-        apexState.sanctuaryBlooms
-    ) {
-        ApexBehavioralEngine.buildLifeHeatmap(
-            tasks = state.tasks,
-            habitRecords = state.habitRecords,
-            journals = state.journals,
-            sanctuaryBlooms = apexState.sanctuaryBlooms,
-            today = todayDate
-        )
-    }
-    val phoenixRecovery = remember(
-        todayKey,
-        state.tasks,
-        state.habitRecords,
-        state.journals,
-        apexState.sanctuaryBlooms,
-        apexState.phoenixRecoveredDates
-    ) {
-        ApexBehavioralEngine.detectPhoenixRecovery(
-            tasks = state.tasks,
-            habitRecords = state.habitRecords,
-            journals = state.journals,
-            sanctuaryBlooms = apexState.sanctuaryBlooms,
-            recoveredDates = apexState.phoenixRecoveredDates,
-            today = todayDate
-        )
-    }
-    val todayMood = remember(todayKey, apexState.moodLogs) {
-        apexState.moodLogs.lastOrNull { it.dateKey == todayKey }
-    }
-    val activeUlyssesPact = remember(apexState.ulyssesPacts) {
-        apexState.ulyssesPacts.firstOrNull { it.status == UlyssesPactStatus.ACTIVE }
-    }
-    val activePactProgress = remember(
-        activeUlyssesPact,
-        state.habitRecords,
-        state.journals,
-        apexState.sanctuaryBlooms,
-        todayKey
-    ) {
-        activeUlyssesPact?.let { pact ->
-            ApexBehavioralEngine.evaluateUlyssesPactProgress(
-                pact = pact,
+        if (value.isInitialized) {
+            delay(45L)
+        }
+        value = withContext(Dispatchers.Default) {
+            val currentHour = LocalTime.now().hour
+            val moments = EngagementEngine.buildTodayMoments(
+                dateKey = todayKey,
+                tasks = state.tasks,
+                habits = state.habits,
+                habitRecords = state.habitRecords,
+                expenses = state.expenses,
+                images = state.collectionImages,
+                isEnglish = state.isEnglish
+            )
+            val momentum = EngagementEngine.computeDailyMomentum(
+                tasks = state.tasks,
+                habits = state.habits,
+                habitRecords = state.habitRecords,
+                journals = state.journals,
+                focusMinutesToday = todayFocusMinutes,
+                today = todayDate,
+                currentHour = currentHour,
+                userTitle = goProfile.userTitle
+            )
+            val resurfaced = EngagementEngine.pickSpacedResurfacingItem(
+                notes = state.notes,
+                journals = state.journals,
+                feedPosts = state.feedPosts,
+                dismissedIds = dismissedResurfacedIds,
+                today = todayDate
+            )
+            val freshStart = EngagementEngine.computeFreshStartPrompt(
+                today = todayDate,
+                currentHour = currentHour,
+                hasJournalToday = momentum.hasJournalToday,
+                dismissedIds = dismissedFreshStartIds
+            )
+            val goPrompts = EngagementEngine.buildDynamicGoPrompts(
+                tasks = state.tasks,
+                habits = state.habits,
+                habitRecords = state.habitRecords,
+                journals = state.journals,
+                today = todayDate,
+                currentHour = currentHour,
+                isEnglish = state.isEnglish
+            )
+            val profile = ApexBehavioralEngine.computeCharacterProfile(
+                tasks = state.tasks,
+                goals = state.goals,
+                habits = state.habits,
+                habitRecords = state.habitRecords,
+                journals = state.journals,
+                notes = state.notes,
+                expenses = state.expenses,
+                images = state.collectionImages,
+                sanctuaryBlooms = apexState.sanctuaryBlooms,
+                timeCapsules = apexState.timeCapsules,
+                bonusXp = apexState.bonusXp,
+                today = todayDate,
+                focusMinutesToday = todayFocusMinutes,
+                bonusShields = apexState.bonusShields,
+                precomputedTodayMomentum = momentum
+            )
+            val quests = ApexBehavioralEngine.buildDailyQuestTrio(
+                tasks = state.tasks,
+                habits = state.habits,
+                habitRecords = state.habitRecords,
+                journals = state.journals,
+                focusMinutesToday = todayFocusMinutes,
+                today = todayDate
+            )
+            val readiness = ApexBehavioralEngine.computeMorningReadiness(
+                tasks = state.tasks,
+                habits = state.habits,
+                habitRecords = state.habitRecords,
+                journals = state.journals,
+                yesterdayScreenMinutes = yesterdayScreenMinutes,
+                today = todayDate,
+                subjectiveEnergyDelta = morningEnergyDelta
+            )
+            val heatmap = ApexBehavioralEngine.buildLifeHeatmap(
+                tasks = state.tasks,
                 habitRecords = state.habitRecords,
                 journals = state.journals,
                 sanctuaryBlooms = apexState.sanctuaryBlooms,
                 today = todayDate
-            ).first
-        } ?: 0
+            )
+            val phoenix = ApexBehavioralEngine.detectPhoenixRecovery(
+                tasks = state.tasks,
+                habitRecords = state.habitRecords,
+                journals = state.journals,
+                sanctuaryBlooms = apexState.sanctuaryBlooms,
+                recoveredDates = apexState.phoenixRecoveredDates,
+                today = todayDate
+            )
+            val mood = apexState.moodLogs.lastOrNull { it.dateKey == todayKey }
+            val activePact = apexState.ulyssesPacts.firstOrNull { it.status == UlyssesPactStatus.ACTIVE }
+            val pactProgress = activePact?.let { pact ->
+                ApexBehavioralEngine.evaluateUlyssesPactProgress(
+                    pact = pact,
+                    habitRecords = state.habitRecords,
+                    journals = state.journals,
+                    sanctuaryBlooms = apexState.sanctuaryBlooms,
+                    today = todayDate
+                ).first
+            } ?: 0
+            BehavioralAnalyticsBundle(
+                isInitialized = true,
+                todayMoments = moments,
+                dailyMomentum = momentum,
+                resurfacedKnowledge = resurfaced,
+                freshStartPrompt = freshStart,
+                dynamicGoPrompts = goPrompts,
+                characterProfile = profile,
+                dailyQuests = quests,
+                morningReadiness = readiness,
+                lifeHeatmap = heatmap,
+                phoenixRecovery = phoenix,
+                todayMood = mood,
+                activeUlyssesPact = activePact,
+                activePactProgress = pactProgress
+            )
+        }
     }
+
+    val todayMoments = analytics.todayMoments
+    val dailyMomentum = analytics.dailyMomentum
+    val resurfacedKnowledge = analytics.resurfacedKnowledge
+    val freshStartPrompt = analytics.freshStartPrompt
+    val dynamicGoPrompts = analytics.dynamicGoPrompts
+    val characterProfile = analytics.characterProfile
+    val dailyQuests = analytics.dailyQuests
+    val morningReadiness = analytics.morningReadiness
+    val lifeHeatmap = analytics.lifeHeatmap
+    val phoenixRecovery = analytics.phoenixRecovery
+    val todayMood = analytics.todayMood
+    val activeUlyssesPact = analytics.activeUlyssesPact
+    val activePactProgress = analytics.activePactProgress
 
     LaunchedEffect(
         todayKey,
@@ -786,8 +762,8 @@ private fun DaySpaceUnlockedContent(
     }
 
     LaunchedEffect(
-        dailyMomentum.progressPercent,
-        dailyMomentum.mood,
+        dailyMomentum?.progressPercent,
+        dailyMomentum?.mood,
         state.tasks,
         state.habits,
         state.habitRecords,
@@ -795,20 +771,32 @@ private fun DaySpaceUnlockedContent(
         apexState.bonusShields,
         state.isEnglish
     ) {
-        val topStreak = state.habits.maxOfOrNull { habit ->
-            val dates = state.habitRecords.filter { it.habitId == habit.id && it.completed }.map { it.dateKey }.toSet()
-            EngagementEngine.computeHabitStreakWithFreeze(habit, dates, todayDate, apexState.bonusShields).effectiveStreak
-        } ?: 0
-        val topTasks = state.tasks
-            .filter { it.status != TaskStatus.DONE.name && it.status != TaskStatus.FAILED.name }
-            .sortedByDescending { it.isImportant }
-            .take(3)
-            .map { it.title }
-        val nowMs = System.currentTimeMillis()
-        val nextCapsuleDays = apexState.timeCapsules
-            .filter { !ApexBehavioralEngine.isTimeCapsuleUnlocked(it, nowMs) }
-            .minOfOrNull { ApexBehavioralEngine.daysUntilUnlock(it, nowMs).toInt() }
-        val (moodVi, moodEn) = when (dailyMomentum.mood) {
+        val momentumNow = dailyMomentum ?: return@LaunchedEffect
+        val (topStreak, topTasks, nextCapsuleDays) = withContext(Dispatchers.Default) {
+            val doneDatesByHabit = HashMap<Long, MutableSet<String>>()
+            state.habitRecords.forEach { rec ->
+                if (rec.completed) {
+                    doneDatesByHabit.getOrPut(rec.habitId) { HashSet() }.add(rec.dateKey)
+                }
+            }
+            val streak = state.habits.maxOfOrNull { habit ->
+                val dates = doneDatesByHabit[habit.id].orEmpty()
+                EngagementEngine.computeHabitStreakWithFreeze(habit, dates, todayDate, apexState.bonusShields).effectiveStreak
+            } ?: 0
+            val openTop = state.tasks
+                .asSequence()
+                .filter { it.status != TaskStatus.DONE.name && it.status != TaskStatus.FAILED.name }
+                .sortedByDescending { it.isImportant }
+                .take(3)
+                .map { it.title }
+                .toList()
+            val nowMs = System.currentTimeMillis()
+            val nextCap = apexState.timeCapsules
+                .filter { !ApexBehavioralEngine.isTimeCapsuleUnlocked(it, nowMs) }
+                .minOfOrNull { ApexBehavioralEngine.daysUntilUnlock(it, nowMs).toInt() }
+            Triple(streak, openTop, nextCap)
+        }
+        val (moodVi, moodEn) = when (momentumNow.mood) {
             CompanionMood.PROUD -> "Go · Tự hào" to "Go · Proud"
             CompanionMood.FOCUSED -> "Go · Tập trung" to "Go · Focused"
             CompanionMood.ENERGIZED -> "Go · Sung sức" to "Go · Energized"
@@ -816,7 +804,7 @@ private fun DaySpaceUnlockedContent(
             CompanionMood.GENTLE_NUDGE -> "Go · Sẵn sàng" to "Go · Ready"
         }
         viewModel.syncHomeWidgets(
-            progressPercent = dailyMomentum.progressPercent,
+            progressPercent = momentumNow.progressPercent,
             topStreak = topStreak,
             moodLabelVi = moodVi,
             moodLabelEn = moodEn,
@@ -1045,7 +1033,8 @@ private fun DaySpaceUnlockedContent(
                                             else -> viewModel.selectTab(dest.targetTab)
                                         }
                                     },
-                                    headerScrollState = homeHeaderScrollState
+                                    headerScrollState = homeHeaderScrollState,
+                                    onLoadMoreFeedPosts = { viewModel.loadMoreFeedPosts() }
                                 )
                             }
 
@@ -1110,8 +1099,10 @@ private fun DaySpaceUnlockedContent(
                                     onDeleteExpense = { viewModel.deleteExpense(it) },
                                     onStartFocusTask = { task -> openFlowEntry(task, task.title, 25) },
                                     onStartQuickFocus = { mins -> openFlowEntry(null, "", mins) },
-                                    onOpenSearch = { viewModel.setSearchActive(true) },
-                                    onCopyDailyStandup = {
+                                        onOpenSearch = { viewModel.setSearchActive(true) },
+                                        isSpaceOverviewVisible = displayTab == MainTab.FILES,
+                                        onLoadMoreNotes = { viewModel.loadMoreNotes() },
+                                        onCopyDailyStandup = {
                                         val md = buildDailyStandupMarkdown(
                                             dateKey = LocalDate.now().toString(),
                                             tasks = state.tasks,
@@ -1184,7 +1175,8 @@ private fun DaySpaceUnlockedContent(
                                     onCreateCollection = { viewModel.saveCollection(it) },
                                     onDeleteCollection = { viewModel.deleteCollection(it) },
                                     onUpdateImage = { viewModel.updateImage(it) },
-                                    onDeleteImage = { viewModel.deleteImage(it) }
+                                    onDeleteImage = { viewModel.deleteImage(it) },
+                                    onLoadMorePhotos = { viewModel.loadMorePhotos() }
                                 )
                             }
 
@@ -1285,7 +1277,7 @@ private fun DaySpaceUnlockedContent(
                     AnimatedVisibility(
                         visible = displayTab == MainTab.HOME &&
                             state.activeHomePage == 1 &&
-                            state.focusSession == null &&
+                            focusSession == null &&
                             freshStartPrompt != null &&
                             !portalController.isLiftedOrFlying,
                         enter = slideInVertically(tween(220, easing = FastOutSlowInEasing)) { it / 2 } + fadeIn(tween(180)),
@@ -1397,8 +1389,8 @@ private fun DaySpaceUnlockedContent(
                             updateDownloadState = state.updateDownloadState,
                             includeStatusBarPadding = false,
                             containerColor = Color.Transparent,
-                            dailyProgressFraction = dailyMomentum.progressPercent / 100f,
-                            isOverdrive = dailyMomentum.isOverdrive,
+                            dailyProgressFraction = (dailyMomentum?.progressPercent ?: 15) / 100f,
+                            isOverdrive = dailyMomentum?.isOverdrive == true,
                             modifier = Modifier.testTag("home_top_header")
                         )
                         OneDriveBottomNav(
@@ -1421,7 +1413,7 @@ private fun DaySpaceUnlockedContent(
                         .background(MaterialTheme.colorScheme.background)
                 )
 
-                state.focusSession?.let { focus ->
+                focusSession?.let { focus ->
                     val displaySeconds = if (focus.isStopwatch) focus.elapsedSeconds else focus.remainingSeconds
                     val mm = displaySeconds / 60
                     val ss = displaySeconds % 60
@@ -1573,7 +1565,8 @@ private fun DaySpaceUnlockedContent(
                 onSaveTask = { viewModel.saveTask(it) },
                 onSaveGoal = { viewModel.saveGoal(it) },
                 onSaveNote = { viewModel.saveNote(it) },
-                onSaveExpense = { viewModel.saveExpense(it) }
+                onSaveExpense = { viewModel.saveExpense(it) },
+                onExecuteSearch = { q -> viewModel.searchGlobal(q) }
             )
         }
 
@@ -1737,7 +1730,7 @@ private fun DaySpaceUnlockedContent(
             activeUlyssesPact = activeUlyssesPact,
             activePactProgress = activePactProgress,
             onOpenUlyssesPact = { showUlyssesPactDialog = true },
-            totalXp = characterProfile.totalXp
+            totalXp = characterProfile?.totalXp ?: apexState.bonusXp
         )
     }
 
@@ -1922,7 +1915,7 @@ private fun DaySpaceUnlockedContent(
         UlyssesPactDialog(
             pacts = apexState.ulyssesPacts,
             activeProgress = activePactProgress,
-            totalXp = characterProfile.totalXp,
+            totalXp = characterProfile?.totalXp ?: apexState.bonusXp,
             isEnglish = state.isEnglish,
             onCreatePact = { type, stake -> viewModel.createUlyssesPact(type, stake) },
             onDismiss = { showUlyssesPactDialog = false }
@@ -1930,11 +1923,13 @@ private fun DaySpaceUnlockedContent(
     }
 
     if (allowDialogs && showAchievementsDialog) {
-        SecretAchievementsDialog(
-            profile = characterProfile,
-            isEnglish = state.isEnglish,
-            onDismiss = { showAchievementsDialog = false }
-        )
+        characterProfile?.let { profile ->
+            SecretAchievementsDialog(
+                profile = profile,
+                isEnglish = state.isEnglish,
+                onDismiss = { showAchievementsDialog = false }
+            )
+        }
     }
 
     if (allowDialogs && showTimeCapsuleDialog) {
@@ -1955,7 +1950,7 @@ private fun DaySpaceUnlockedContent(
             blooms = apexState.sanctuaryBlooms,
             isEnglish = state.isEnglish,
             onStartFocus = {
-                openFlowEntry(null, "", morningReadiness.suggestedFocusMinutes)
+                openFlowEntry(null, "", morningReadiness?.suggestedFocusMinutes ?: 25)
             },
             onDismiss = { showSanctuaryDialog = false }
         )
@@ -2239,3 +2234,23 @@ private fun DaySpaceUnlockedContent(
         }
     }
 }
+
+private val MAIN_WHITESPACE_REGEX = Regex("\\s+")
+
+@Immutable
+private data class BehavioralAnalyticsBundle(
+    val isInitialized: Boolean = false,
+    val todayMoments: List<DailyMomentChip> = emptyList(),
+    val dailyMomentum: DailyMomentumSnapshot? = null,
+    val resurfacedKnowledge: ResurfacedKnowledge? = null,
+    val freshStartPrompt: FreshStartPrompt? = null,
+    val dynamicGoPrompts: List<String> = emptyList(),
+    val characterProfile: CharacterProfileSnapshot? = null,
+    val dailyQuests: List<DailyQuestItem> = emptyList(),
+    val morningReadiness: MorningReadinessSnapshot? = null,
+    val lifeHeatmap: LifeHeatmapSummary? = null,
+    val phoenixRecovery: PhoenixRecoveryState? = null,
+    val todayMood: MoodCheckInEntry? = null,
+    val activeUlyssesPact: UlyssesPact? = null,
+    val activePactProgress: Int = 0
+)

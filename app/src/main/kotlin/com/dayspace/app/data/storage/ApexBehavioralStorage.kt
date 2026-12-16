@@ -43,8 +43,9 @@ data class WidgetSnapshotData(
 object ApexBehavioralStorage {
     private const val FILE_NAME = "apex_behavioral_v1.json"
     private const val WIDGET_PREFS = "dayspace_widget_snapshot"
+    private val ioLock = Any()
 
-    fun load(context: Context): ApexUserState {
+    fun load(context: Context): ApexUserState = synchronized(ioLock) {
         val file = File(context.filesDir, FILE_NAME)
         if (!file.exists()) return ApexUserState()
         return runCatching {
@@ -277,23 +278,27 @@ object ApexBehavioralStorage {
     }
 
     fun save(context: Context, state: ApexUserState) {
-        runCatching {
-            val root = toJsonObject(state)
-            val file = File(context.filesDir, FILE_NAME)
-            val tmp = File(context.filesDir, "$FILE_NAME.tmp")
-            tmp.writeText(root.toString(), Charsets.UTF_8)
-            if (!tmp.renameTo(file)) {
-                tmp.copyTo(file, overwrite = true)
-                tmp.delete()
+        synchronized(ioLock) {
+            runCatching {
+                val root = toJsonObject(state)
+                val file = File(context.filesDir, FILE_NAME)
+                val tmp = File(context.filesDir, "$FILE_NAME.tmp")
+                tmp.writeText(root.toString(), Charsets.UTF_8)
+                if (!tmp.renameTo(file)) {
+                    tmp.copyTo(file, overwrite = true)
+                    tmp.delete()
+                }
             }
         }
     }
 
     fun clear(context: Context) {
-        runCatching {
-            File(context.filesDir, FILE_NAME).delete()
-            File(context.filesDir, "$FILE_NAME.tmp").delete()
-            context.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE).edit { clear() }
+        synchronized(ioLock) {
+            runCatching {
+                File(context.filesDir, FILE_NAME).delete()
+                File(context.filesDir, "$FILE_NAME.tmp").delete()
+                context.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE).edit { clear() }
+            }
         }
     }
 

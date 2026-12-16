@@ -14,6 +14,15 @@ interface TaskDao {
     @Query("SELECT * FROM tasks ORDER BY updatedAt DESC")
     suspend fun getAllOnce(): List<TaskEntity>
 
+    @Query("SELECT tasks.* FROM tasks JOIN tasks_fts ON tasks.id = tasks_fts.rowid WHERE tasks_fts MATCH :ftsQuery ORDER BY tasks.isImportant DESC, tasks.updatedAt DESC LIMIT :limit")
+    suspend fun searchFts(ftsQuery: String, limit: Int): List<TaskEntity>
+
+    @Query("SELECT * FROM tasks WHERE title LIKE :pattern OR category LIKE :pattern OR description LIKE :pattern OR tags LIKE :pattern ORDER BY isImportant DESC, updatedAt DESC LIMIT :limit")
+    suspend fun searchLike(pattern: String, limit: Int): List<TaskEntity>
+
+    @Query("SELECT * FROM tasks ORDER BY isImportant DESC, updatedAt DESC LIMIT :limit")
+    suspend fun getRecentForSearch(limit: Int): List<TaskEntity>
+
     @Upsert
     suspend fun upsert(task: TaskEntity): Long
 
@@ -44,6 +53,15 @@ interface DailyJournalDao {
     @Query("SELECT * FROM daily_journals ORDER BY dateKey DESC, createdAt DESC")
     suspend fun getAllOnce(): List<DailyJournalEntity>
 
+    @Query("SELECT daily_journals.* FROM daily_journals JOIN daily_journals_fts ON daily_journals.id = daily_journals_fts.rowid WHERE daily_journals_fts MATCH :ftsQuery ORDER BY daily_journals.dateKey DESC, daily_journals.createdAt DESC LIMIT :limit")
+    suspend fun searchFts(ftsQuery: String, limit: Int): List<DailyJournalEntity>
+
+    @Query("SELECT * FROM daily_journals WHERE dateKey LIKE :pattern OR completedSummary LIKE :pattern OR freeNotes LIKE :pattern OR lessonsLearned LIKE :pattern OR tomorrowGoal1 LIKE :pattern ORDER BY dateKey DESC, createdAt DESC LIMIT :limit")
+    suspend fun searchLike(pattern: String, limit: Int): List<DailyJournalEntity>
+
+    @Query("SELECT * FROM daily_journals ORDER BY dateKey DESC, createdAt DESC LIMIT :limit")
+    suspend fun getRecentForSearch(limit: Int): List<DailyJournalEntity>
+
     @Upsert
     suspend fun upsert(journal: DailyJournalEntity): Long
 
@@ -59,8 +77,23 @@ interface FeedPostDao {
     @Query("SELECT * FROM feed_posts ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<FeedPostEntity>>
 
+    @Query("SELECT * FROM feed_posts ORDER BY createdAt DESC LIMIT :limit")
+    fun observePage(limit: Int): Flow<List<FeedPostEntity>>
+
+    @Query("SELECT COUNT(*) FROM feed_posts")
+    fun observeCount(): Flow<Int>
+
     @Query("SELECT * FROM feed_posts ORDER BY createdAt DESC")
     suspend fun getAllOnce(): List<FeedPostEntity>
+
+    @Query("SELECT feed_posts.* FROM feed_posts JOIN feed_posts_fts ON feed_posts.id = feed_posts_fts.rowid WHERE feed_posts_fts MATCH :ftsQuery ORDER BY feed_posts.createdAt DESC LIMIT :limit")
+    suspend fun searchFts(ftsQuery: String, limit: Int): List<FeedPostEntity>
+
+    @Query("SELECT * FROM feed_posts WHERE content LIKE :pattern ORDER BY createdAt DESC LIMIT :limit")
+    suspend fun searchLike(pattern: String, limit: Int): List<FeedPostEntity>
+
+    @Query("SELECT * FROM feed_posts ORDER BY createdAt DESC LIMIT :limit")
+    suspend fun getRecentForSearch(limit: Int): List<FeedPostEntity>
 
     @Upsert
     suspend fun upsert(post: FeedPostEntity): Long
@@ -79,6 +112,15 @@ interface GoalDao {
 
     @Query("SELECT * FROM goals ORDER BY updatedAt DESC")
     suspend fun getAllOnce(): List<GoalEntity>
+
+    @Query("SELECT goals.* FROM goals JOIN goals_fts ON goals.id = goals_fts.rowid WHERE goals_fts MATCH :ftsQuery ORDER BY goals.isStarred DESC, goals.updatedAt DESC LIMIT :limit")
+    suspend fun searchFts(ftsQuery: String, limit: Int): List<GoalEntity>
+
+    @Query("SELECT * FROM goals WHERE title LIKE :pattern OR description LIKE :pattern ORDER BY isStarred DESC, updatedAt DESC LIMIT :limit")
+    suspend fun searchLike(pattern: String, limit: Int): List<GoalEntity>
+
+    @Query("SELECT * FROM goals ORDER BY isStarred DESC, updatedAt DESC LIMIT :limit")
+    suspend fun getRecentForSearch(limit: Int): List<GoalEntity>
 
     @Upsert
     suspend fun upsert(goal: GoalEntity): Long
@@ -146,11 +188,26 @@ interface CollectionDao {
     @Query("SELECT * FROM collection_images ORDER BY createdAt DESC")
     fun observeImages(): Flow<List<CollectionImageEntity>>
 
+    @Query("SELECT * FROM collection_images ORDER BY createdAt DESC LIMIT :limit")
+    fun observeImagesPage(limit: Int): Flow<List<CollectionImageEntity>>
+
+    @Query("SELECT COUNT(*) FROM collection_images")
+    fun observeImageCount(): Flow<Int>
+
     @Query("SELECT * FROM collections")
     suspend fun getCollectionsOnce(): List<CollectionEntity>
 
     @Query("SELECT * FROM collection_images")
     suspend fun getImagesOnce(): List<CollectionImageEntity>
+
+    @Query("SELECT collection_images.* FROM collection_images JOIN collection_images_fts ON collection_images.id = collection_images_fts.rowid WHERE collection_images_fts MATCH :ftsQuery ORDER BY collection_images.createdAt DESC LIMIT :limit")
+    suspend fun searchImagesFts(ftsQuery: String, limit: Int): List<CollectionImageEntity>
+
+    @Query("SELECT * FROM collection_images WHERE title LIKE :pattern OR tags LIKE :pattern OR description LIKE :pattern ORDER BY createdAt DESC LIMIT :limit")
+    suspend fun searchImagesLike(pattern: String, limit: Int): List<CollectionImageEntity>
+
+    @Query("SELECT * FROM collection_images ORDER BY createdAt DESC LIMIT :limit")
+    suspend fun getRecentImagesForSearch(limit: Int): List<CollectionImageEntity>
 
     @Upsert
     suspend fun upsertCollection(collection: CollectionEntity): Long
@@ -176,11 +233,26 @@ interface NoteDao {
     @Query("SELECT * FROM notes WHERE isTrashed = 0 ORDER BY isStarred DESC, updatedAt DESC")
     fun observeActive(): Flow<List<NoteEntity>>
 
+    @Query("SELECT * FROM notes WHERE isTrashed = 0 ORDER BY isStarred DESC, updatedAt DESC LIMIT :limit")
+    fun observeActivePage(limit: Int): Flow<List<NoteEntity>>
+
+    @Query("SELECT COUNT(*) FROM notes WHERE isTrashed = 0")
+    fun observeActiveCount(): Flow<Int>
+
     @Query("SELECT * FROM notes WHERE isTrashed = 1 ORDER BY updatedAt DESC")
     fun observeTrashed(): Flow<List<NoteEntity>>
 
     @Query("SELECT * FROM notes")
     suspend fun getAllOnce(): List<NoteEntity>
+
+    @Query("SELECT notes.* FROM notes JOIN notes_fts ON notes.id = notes_fts.rowid WHERE notes_fts MATCH :ftsQuery AND notes.isTrashed = 0 ORDER BY notes.isStarred DESC, notes.updatedAt DESC LIMIT :limit")
+    suspend fun searchActiveFts(ftsQuery: String, limit: Int): List<NoteEntity>
+
+    @Query("SELECT * FROM notes WHERE isTrashed = 0 AND (title LIKE :pattern OR content LIKE :pattern OR tags LIKE :pattern OR folderName LIKE :pattern) ORDER BY isStarred DESC, updatedAt DESC LIMIT :limit")
+    suspend fun searchActiveLike(pattern: String, limit: Int): List<NoteEntity>
+
+    @Query("SELECT * FROM notes WHERE isTrashed = 0 ORDER BY isStarred DESC, updatedAt DESC LIMIT :limit")
+    suspend fun getRecentActiveForSearch(limit: Int): List<NoteEntity>
 
     @Upsert
     suspend fun upsert(note: NoteEntity): Long
@@ -199,6 +271,15 @@ interface ExpenseDao {
 
     @Query("SELECT * FROM expenses ORDER BY dateMillis DESC")
     suspend fun getAllOnce(): List<ExpenseEntity>
+
+    @Query("SELECT expenses.* FROM expenses JOIN expenses_fts ON expenses.id = expenses_fts.rowid WHERE expenses_fts MATCH :ftsQuery ORDER BY expenses.dateMillis DESC LIMIT :limit")
+    suspend fun searchFts(ftsQuery: String, limit: Int): List<ExpenseEntity>
+
+    @Query("SELECT * FROM expenses WHERE title LIKE :pattern OR category LIKE :pattern OR note LIKE :pattern ORDER BY dateMillis DESC LIMIT :limit")
+    suspend fun searchLike(pattern: String, limit: Int): List<ExpenseEntity>
+
+    @Query("SELECT * FROM expenses ORDER BY dateMillis DESC LIMIT :limit")
+    suspend fun getRecentForSearch(limit: Int): List<ExpenseEntity>
 
     @Upsert
     suspend fun upsert(expense: ExpenseEntity): Long

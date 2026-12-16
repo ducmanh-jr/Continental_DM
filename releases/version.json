@@ -1,7 +1,7 @@
 {
-  "versionCode": 132,
-  "versionName": "1.3.1",
-  "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Continental_DM/main/releases/Vanguard_Aim-debug.apk",
-  "sha256": "9c2d5ea31400451b5c9cca62a7735148f092972ae57fddd125032f83a23c5145",
-  "changelog": "• Thiết kế lại toàn bộ giao diện các mô-đun tâm lý theo phong cách Minimal White / Editorial Fluent 2: loại bỏ thẻ pastel đóng viền rối mắt, sử dụng nền trắng phẳng sạch, khoảng thở và đường kẻ mảnh 0.5.dp\n• Thống nhất trang Tôi (Me) đồng bộ hoàn toàn với danh sách gốc (MeMenuRow), Radar RPG & Lưới Kỷ Luật 84 Ngày nổi trực tiếp trên nền phẳng\n• Nâng cấp điểm nhấn trọng tâm: Con số Readiness 34.sp, Rương Bí Ẩn phát sáng, thanh nhấn dọc 3.dp cho Hồi ức / Phượng Hoàng / Fresh Start, và tab gạch chân tối giản cho FlowEntryDialog"
+  "versionCode": 133,
+  "versionName": "1.4.0",
+  "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Continental_DM/main/releases/Vanguard_Aim-release.apk",
+  "sha256": "f34bde15ff095c6c6b931c8e2d6b9e8fc16872bee807fd856f3677468ca38eac",
+  "changelog": "• Nâng cấp động cơ tìm kiếm toàn cục SQLite FTS4 (unicode61) trên 7 bảng dữ liệu chính với migration tự đồng bộ và tái lập chỉ mục (Room v12)\n• Chuyển Feed, Bộ sưu tập Ảnh và Ghi chú sang phân trang trực tiếp từ SQLite (LIMIT theo cửa sổ + tự tải thêm khi cuộn) giúp giảm mạnh áp lực RAM khi dữ liệu lớn\n• Đóng gói bản Release R8 rút gọn tối đa (~3.02 MB) tích hợp ART Baseline Profile + ProfileInstaller giúp khởi động lạnh và cuộn màn hình mượt tức thì\n• Khắc phục 16 điểm nghẽn hiệu năng cốt lõi: index ghép SQLite, Coil 3 downsample & cache RAM 25%, gỡ File.exists() trên Main Thread, tách Focus Timer StateFlow, và tính toán phân tích nền"
 }

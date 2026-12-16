@@ -20,9 +20,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CollectionImageEntity::class,
         NoteEntity::class,
         ExpenseEntity::class,
-        AppSettingsEntity::class
+        AppSettingsEntity::class,
+        FeedPostFtsEntity::class,
+        TaskFtsEntity::class,
+        DailyJournalFtsEntity::class,
+        NoteFtsEntity::class,
+        GoalFtsEntity::class,
+        ExpenseFtsEntity::class,
+        CollectionImageFtsEntity::class
     ],
-    version = 10,
+    version = 12,
     exportSchema = false
 )
 abstract class DaySpaceDatabase : RoomDatabase() {
@@ -160,6 +167,71 @@ abstract class DaySpaceDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_tasks_isImportant_updatedAt` ON `tasks` (`isImportant`, `updatedAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_feed_posts_spaceId_createdAt` ON `feed_posts` (`spaceId`, `createdAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_goals_isStarred_updatedAt` ON `goals` (`isStarred`, `updatedAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_habit_records_dateKey` ON `habit_records` (`dateKey`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_collection_images_createdAt` ON `collection_images` (`createdAt`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_notes_isTrashed_isStarred_updatedAt` ON `notes` (`isTrashed`, `isStarred`, `updatedAt`)")
+            }
+        }
+
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS `feed_posts_fts` USING FTS4(`content` TEXT NOT NULL, tokenize=unicode61, content=`feed_posts`)")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_feed_posts_fts_BEFORE_UPDATE BEFORE UPDATE ON `feed_posts` BEGIN DELETE FROM `feed_posts_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_feed_posts_fts_BEFORE_DELETE BEFORE DELETE ON `feed_posts` BEGIN DELETE FROM `feed_posts_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_feed_posts_fts_AFTER_UPDATE AFTER UPDATE ON `feed_posts` BEGIN INSERT INTO `feed_posts_fts`(`docid`, `content`) VALUES (NEW.`rowid`, NEW.`content`); END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_feed_posts_fts_AFTER_INSERT AFTER INSERT ON `feed_posts` BEGIN INSERT INTO `feed_posts_fts`(`docid`, `content`) VALUES (NEW.`rowid`, NEW.`content`); END")
+
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS `tasks_fts` USING FTS4(`title` TEXT NOT NULL, `category` TEXT NOT NULL, `description` TEXT NOT NULL, `tags` TEXT NOT NULL, tokenize=unicode61, content=`tasks`)")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_tasks_fts_BEFORE_UPDATE BEFORE UPDATE ON `tasks` BEGIN DELETE FROM `tasks_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_tasks_fts_BEFORE_DELETE BEFORE DELETE ON `tasks` BEGIN DELETE FROM `tasks_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_tasks_fts_AFTER_UPDATE AFTER UPDATE ON `tasks` BEGIN INSERT INTO `tasks_fts`(`docid`, `title`, `category`, `description`, `tags`) VALUES (NEW.`rowid`, NEW.`title`, NEW.`category`, NEW.`description`, NEW.`tags`); END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_tasks_fts_AFTER_INSERT AFTER INSERT ON `tasks` BEGIN INSERT INTO `tasks_fts`(`docid`, `title`, `category`, `description`, `tags`) VALUES (NEW.`rowid`, NEW.`title`, NEW.`category`, NEW.`description`, NEW.`tags`); END")
+
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS `daily_journals_fts` USING FTS4(`dateKey` TEXT NOT NULL, `completedSummary` TEXT NOT NULL, `freeNotes` TEXT NOT NULL, `lessonsLearned` TEXT NOT NULL, `tomorrowGoal1` TEXT NOT NULL, tokenize=unicode61, content=`daily_journals`)")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_daily_journals_fts_BEFORE_UPDATE BEFORE UPDATE ON `daily_journals` BEGIN DELETE FROM `daily_journals_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_daily_journals_fts_BEFORE_DELETE BEFORE DELETE ON `daily_journals` BEGIN DELETE FROM `daily_journals_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_daily_journals_fts_AFTER_UPDATE AFTER UPDATE ON `daily_journals` BEGIN INSERT INTO `daily_journals_fts`(`docid`, `dateKey`, `completedSummary`, `freeNotes`, `lessonsLearned`, `tomorrowGoal1`) VALUES (NEW.`rowid`, NEW.`dateKey`, NEW.`completedSummary`, NEW.`freeNotes`, NEW.`lessonsLearned`, NEW.`tomorrowGoal1`); END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_daily_journals_fts_AFTER_INSERT AFTER INSERT ON `daily_journals` BEGIN INSERT INTO `daily_journals_fts`(`docid`, `dateKey`, `completedSummary`, `freeNotes`, `lessonsLearned`, `tomorrowGoal1`) VALUES (NEW.`rowid`, NEW.`dateKey`, NEW.`completedSummary`, NEW.`freeNotes`, NEW.`lessonsLearned`, NEW.`tomorrowGoal1`); END")
+
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS `notes_fts` USING FTS4(`title` TEXT NOT NULL, `content` TEXT NOT NULL, `tags` TEXT NOT NULL, `folderName` TEXT NOT NULL, tokenize=unicode61, content=`notes`)")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_notes_fts_BEFORE_UPDATE BEFORE UPDATE ON `notes` BEGIN DELETE FROM `notes_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_notes_fts_BEFORE_DELETE BEFORE DELETE ON `notes` BEGIN DELETE FROM `notes_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_notes_fts_AFTER_UPDATE AFTER UPDATE ON `notes` BEGIN INSERT INTO `notes_fts`(`docid`, `title`, `content`, `tags`, `folderName`) VALUES (NEW.`rowid`, NEW.`title`, NEW.`content`, NEW.`tags`, NEW.`folderName`); END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_notes_fts_AFTER_INSERT AFTER INSERT ON `notes` BEGIN INSERT INTO `notes_fts`(`docid`, `title`, `content`, `tags`, `folderName`) VALUES (NEW.`rowid`, NEW.`title`, NEW.`content`, NEW.`tags`, NEW.`folderName`); END")
+
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS `goals_fts` USING FTS4(`title` TEXT NOT NULL, `description` TEXT NOT NULL, tokenize=unicode61, content=`goals`)")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_goals_fts_BEFORE_UPDATE BEFORE UPDATE ON `goals` BEGIN DELETE FROM `goals_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_goals_fts_BEFORE_DELETE BEFORE DELETE ON `goals` BEGIN DELETE FROM `goals_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_goals_fts_AFTER_UPDATE AFTER UPDATE ON `goals` BEGIN INSERT INTO `goals_fts`(`docid`, `title`, `description`) VALUES (NEW.`rowid`, NEW.`title`, NEW.`description`); END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_goals_fts_AFTER_INSERT AFTER INSERT ON `goals` BEGIN INSERT INTO `goals_fts`(`docid`, `title`, `description`) VALUES (NEW.`rowid`, NEW.`title`, NEW.`description`); END")
+
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS `expenses_fts` USING FTS4(`title` TEXT NOT NULL, `category` TEXT NOT NULL, `note` TEXT NOT NULL, tokenize=unicode61, content=`expenses`)")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_expenses_fts_BEFORE_UPDATE BEFORE UPDATE ON `expenses` BEGIN DELETE FROM `expenses_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_expenses_fts_BEFORE_DELETE BEFORE DELETE ON `expenses` BEGIN DELETE FROM `expenses_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_expenses_fts_AFTER_UPDATE AFTER UPDATE ON `expenses` BEGIN INSERT INTO `expenses_fts`(`docid`, `title`, `category`, `note`) VALUES (NEW.`rowid`, NEW.`title`, NEW.`category`, NEW.`note`); END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_expenses_fts_AFTER_INSERT AFTER INSERT ON `expenses` BEGIN INSERT INTO `expenses_fts`(`docid`, `title`, `category`, `note`) VALUES (NEW.`rowid`, NEW.`title`, NEW.`category`, NEW.`note`); END")
+
+                db.execSQL("CREATE VIRTUAL TABLE IF NOT EXISTS `collection_images_fts` USING FTS4(`title` TEXT NOT NULL, `tags` TEXT NOT NULL, `description` TEXT NOT NULL, tokenize=unicode61, content=`collection_images`)")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_collection_images_fts_BEFORE_UPDATE BEFORE UPDATE ON `collection_images` BEGIN DELETE FROM `collection_images_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_collection_images_fts_BEFORE_DELETE BEFORE DELETE ON `collection_images` BEGIN DELETE FROM `collection_images_fts` WHERE `docid`=OLD.`rowid`; END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_collection_images_fts_AFTER_UPDATE AFTER UPDATE ON `collection_images` BEGIN INSERT INTO `collection_images_fts`(`docid`, `title`, `tags`, `description`) VALUES (NEW.`rowid`, NEW.`title`, NEW.`tags`, NEW.`description`); END")
+                db.execSQL("CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_collection_images_fts_AFTER_INSERT AFTER INSERT ON `collection_images` BEGIN INSERT INTO `collection_images_fts`(`docid`, `title`, `tags`, `description`) VALUES (NEW.`rowid`, NEW.`title`, NEW.`tags`, NEW.`description`); END")
+
+                db.execSQL("INSERT INTO `feed_posts_fts`(`feed_posts_fts`) VALUES('rebuild')")
+                db.execSQL("INSERT INTO `tasks_fts`(`tasks_fts`) VALUES('rebuild')")
+                db.execSQL("INSERT INTO `daily_journals_fts`(`daily_journals_fts`) VALUES('rebuild')")
+                db.execSQL("INSERT INTO `notes_fts`(`notes_fts`) VALUES('rebuild')")
+                db.execSQL("INSERT INTO `goals_fts`(`goals_fts`) VALUES('rebuild')")
+                db.execSQL("INSERT INTO `expenses_fts`(`expenses_fts`) VALUES('rebuild')")
+                db.execSQL("INSERT INTO `collection_images_fts`(`collection_images_fts`) VALUES('rebuild')")
+            }
+        }
+
         fun getInstance(context: Context): DaySpaceDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -170,7 +242,8 @@ abstract class DaySpaceDatabase : RoomDatabase() {
                     .addMigrations(
                         MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4,
                         MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
-                        MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10
+                        MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
+                        MIGRATION_10_11, MIGRATION_11_12
                     )
                     .build()
                     .also { INSTANCE = it }
