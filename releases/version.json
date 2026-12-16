@@ -1,7 +1,7 @@
 {
-  "versionCode": 131,
-  "versionName": "1.3.0",
+  "versionCode": 132,
+  "versionName": "1.3.1",
   "apkUrl": "https://raw.githubusercontent.com/ducmanh-jr/Continental_DM/main/releases/Vanguard_Aim-debug.apk",
-  "sha256": "603b0f49d7ba74683cc34c686466ce9bcb4284a134b989317fca30bf979decc3",
-  "changelog": "• Nâng cấp 6 hệ thống tâm lý: Hoạt ảnh Rương Bí Ẩn 3 nhịp, Radar RPG bung nở kèm gợi ý XP, thanh Goal-Gradient 12 huy hiệu, dấu sáp Hộp Thời Gian + 4 gợi ý UCLA, Vườn Tập Trung Ngày/Đêm 5 loài cây, Sóng Alpha 10Hz + Tự thưởng sau Flow (Temptation Bundling)\n• Bổ sung 4 hệ thống mới: Khế Ước Cam Kết Ulysses Pact (cược XP x2), La Bàn Cảm Xúc 16 sắc thái (Affect Labeling), Lưới Kỷ Luật 84 Ngày kiểu GitHub/Seinfeld & Phượng Hoàng Tái Khởi\n• Đồng bộ toàn bộ dữ liệu tâm lý vào sao lưu .ZIP/.JSON và vượt qua 69/69 unit tests"
+  "sha256": "9c2d5ea31400451b5c9cca62a7735148f092972ae57fddd125032f83a23c5145",
+  "changelog": "• Thiết kế lại toàn bộ giao diện các mô-đun tâm lý theo phong cách Minimal White / Editorial Fluent 2: loại bỏ thẻ pastel đóng viền rối mắt, sử dụng nền trắng phẳng sạch, khoảng thở và đường kẻ mảnh 0.5.dp\n• Thống nhất trang Tôi (Me) đồng bộ hoàn toàn với danh sách gốc (MeMenuRow), Radar RPG & Lưới Kỷ Luật 84 Ngày nổi trực tiếp trên nền phẳng\n• Nâng cấp điểm nhấn trọng tâm: Con số Readiness 34.sp, Rương Bí Ẩn phát sáng, thanh nhấn dọc 3.dp cho Hồi ức / Phượng Hoàng / Fresh Start, và tab gạch chân tối giản cho FlowEntryDialog"
 }

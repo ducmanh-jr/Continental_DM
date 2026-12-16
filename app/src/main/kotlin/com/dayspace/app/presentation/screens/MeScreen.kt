@@ -299,59 +299,49 @@ fun MeScreen(
 
         if (characterProfile != null) {
             item {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     RpgCharacterSheetCard(
                         profile = characterProfile,
                         isEnglish = isEn,
-                        onOpenAchievements = onOpenAchievements
+                        onOpenAchievements = onOpenAchievements,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
                     )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        TimeCapsuleSummaryCard(
-                            capsules = timeCapsules,
-                            isEnglish = isEn,
-                            onClick = onOpenTimeCapsules,
-                            modifier = Modifier.weight(1f)
-                        )
-                        FocusSanctuaryPreviewCard(
-                            blooms = sanctuaryBlooms,
-                            isEnglish = isEn,
-                            onClick = onOpenFocusSanctuary,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
+                    HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
                     if (lifeHeatmap != null) {
                         LifeHeatmapCard(
                             summary = lifeHeatmap,
-                            isEnglish = isEn
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        MoodCompassCard(
-                            todayMood = todayMood,
                             isEnglish = isEn,
-                            onOpenCompass = onOpenMoodCompass,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp)
                         )
-                        UlyssesPactCard(
-                            activePact = activeUlyssesPact,
-                            progressCount = activePactProgress,
-                            totalXp = characterProfile.totalXp,
-                            isEnglish = isEn,
-                            onOpenPactDialog = onOpenUlyssesPact,
-                            modifier = Modifier.weight(1f)
-                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
                     }
+                    TimeCapsuleSummaryCard(
+                        capsules = timeCapsules,
+                        isEnglish = isEn,
+                        onClick = onOpenTimeCapsules,
+                        horizontalPadding = 20.dp
+                    )
+                    FocusSanctuaryPreviewCard(
+                        blooms = sanctuaryBlooms,
+                        isEnglish = isEn,
+                        onClick = onOpenFocusSanctuary,
+                        horizontalPadding = 20.dp
+                    )
+                    MoodCompassCard(
+                        todayMood = todayMood,
+                        isEnglish = isEn,
+                        onOpenCompass = onOpenMoodCompass,
+                        horizontalPadding = 20.dp
+                    )
+                    UlyssesPactCard(
+                        activePact = activeUlyssesPact,
+                        progressCount = activePactProgress,
+                        totalXp = characterProfile.totalXp,
+                        isEnglish = isEn,
+                        onOpenPactDialog = onOpenUlyssesPact,
+                        horizontalPadding = 20.dp
+                    )
+                    HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
                 }
             }
         }

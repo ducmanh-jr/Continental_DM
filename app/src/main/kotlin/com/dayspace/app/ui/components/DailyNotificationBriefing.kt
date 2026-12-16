@@ -356,6 +356,7 @@ fun DailyNotificationBriefingSheet(
                         onOpenWeeklyWrapped()
                     }
                 )
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
             }
 
             if (phoenixRecovery != null) {
@@ -369,6 +370,7 @@ fun DailyNotificationBriefingSheet(
                     },
                     onClaimRecovery = onClaimPhoenixRecovery
                 )
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
             }
 
             if (freshStartPrompt != null) {
@@ -381,6 +383,7 @@ fun DailyNotificationBriefingSheet(
                     },
                     onDismiss = { onDismissFreshStart(freshStartPrompt.id) }
                 )
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
             }
 
             if (morningReadiness != null) {
@@ -394,6 +397,7 @@ fun DailyNotificationBriefingSheet(
                     selectedEnergy = selectedMorningEnergy,
                     onSelectMorningEnergy = onSelectMorningEnergy
                 )
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
             }
 
             if (dailyQuests.isNotEmpty()) {
@@ -405,12 +409,10 @@ fun DailyNotificationBriefingSheet(
                     onClaimChest = onClaimMysteryChest,
                     todayKey = todayKey
                 )
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 MoodCompassCard(
                     todayMood = todayMood,
                     isEnglish = isEnglish,
@@ -418,8 +420,9 @@ fun DailyNotificationBriefingSheet(
                         onDismiss()
                         onOpenMoodCompass()
                     },
-                    modifier = Modifier.weight(1f)
+                    horizontalPadding = 0.dp
                 )
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
                 UlyssesPactCard(
                     activePact = activeUlyssesPact,
                     progressCount = activePactProgress,
@@ -429,8 +432,9 @@ fun DailyNotificationBriefingSheet(
                         onDismiss()
                         onOpenUlyssesPact()
                     },
-                    modifier = Modifier.weight(1f)
+                    horizontalPadding = 0.dp
                 )
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
             }
 
             if (resurfacedKnowledge != null) {
@@ -440,6 +444,7 @@ fun DailyNotificationBriefingSheet(
                     onAcknowledge = { onAcknowledgeResurfaced(resurfacedKnowledge.id) },
                     onDismissItem = { onDismissResurfaced(resurfacedKnowledge.id) }
                 )
+                HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
             }
 
             AnimatedVisibility(

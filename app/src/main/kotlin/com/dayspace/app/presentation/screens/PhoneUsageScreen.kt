@@ -16,9 +16,11 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -55,6 +57,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -229,30 +232,22 @@ fun PhoneUsageContent(
             }
 
             item {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .border(
-                            0.8.dp,
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                            RoundedCornerShape(18.dp)
-                        )
-                ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            .height(IntrinsicSize.Min)
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Timer,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(MaterialTheme.colorScheme.primary)
                         )
+                        Spacer(modifier = Modifier.width(12.dp))
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -273,25 +268,23 @@ fun PhoneUsageContent(
                                 color = DaySpaceTheme.colors.textSecondary
                             )
                         }
-                        Button(
-                            onClick = { onStartQuickFocus(10) },
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
+                        TextButton(onClick = { onStartQuickFocus(10) }) {
                             Text(
-                                text = if (isEnglish) "10m Focus" else "10p Deep Work",
-                                style = MaterialTheme.typography.labelMedium
+                                text = if (isEnglish) "10m Focus" else "10p Flow",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        OutlinedButton(
-                            onClick = { onStartQuickFocus(25) },
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
+                        TextButton(onClick = { onStartQuickFocus(25) }) {
                             Text(
                                 text = if (isEnglish) "25m" else "25p",
-                                style = MaterialTheme.typography.labelMedium
+                                style = MaterialTheme.typography.labelMedium,
+                                color = DaySpaceTheme.colors.textSecondary
                             )
                         }
                     }
+                    HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
                 }
             }
 

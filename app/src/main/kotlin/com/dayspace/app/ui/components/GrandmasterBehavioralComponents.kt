@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -21,22 +23,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.LocalFireDepartment
+import androidx.compose.material.icons.filled.RadioButtonChecked
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.SelfImprovement
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,6 +55,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -71,96 +77,85 @@ fun LifeHeatmapCard(
     modifier: Modifier = Modifier
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
+    val amberColor = DaySpaceTheme.colors.folderAmber
     val baseEmptyColor = DaySpaceTheme.colors.surfaceSubtle
     val weeks = remember(summary.days) { summary.days.chunked(7) }
 
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-        modifier = modifier
-            .fillMaxWidth()
-            .border(0.9.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(22.dp))
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom
         ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isEnglish) "84-Day Life Matrix" else "Lưới Kỷ Luật 84 Ngày",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = DaySpaceTheme.colors.textPrimary
+                )
+                Text(
+                    text = if (isEnglish) {
+                        "${summary.activeDaysCount}/84 active days · Seinfeld Chain"
+                    } else {
+                        "${summary.activeDaysCount}/84 ngày có dấu ấn · Chuỗi Seinfeld"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DaySpaceTheme.colors.textSecondary
+                )
+            }
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isEnglish) "84-Day Life Matrix" else "Lưới Kỷ Luật 84 Ngày",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = DaySpaceTheme.colors.textPrimary
-                    )
-                    Text(
-                        text = if (isEnglish) {
-                            "${summary.activeDaysCount}/84 active days · Seinfeld Chain"
-                        } else {
-                            "${summary.activeDaysCount}/84 ngày có dấu ấn · Chuỗi Seinfeld"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = DaySpaceTheme.colors.textSecondary
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = primaryColor.copy(alpha = 0.12f)
-                    ) {
-                        Text(
-                            text = if (isEnglish) "Now ${summary.currentChain}d" else "Chuỗi ${summary.currentChain}n",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = primaryColor,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
-                        )
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = DaySpaceTheme.colors.folderAmber.copy(alpha = 0.14f)
-                    ) {
-                        Text(
-                            text = if (isEnglish) "Best ${summary.bestChain}d" else "Đỉnh ${summary.bestChain}n",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = DaySpaceTheme.colors.folderAmber,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
-                        )
-                    }
-                }
+                Text(
+                    text = if (isEnglish) "Now ${summary.currentChain}d" else "Chuỗi ${summary.currentChain}n",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = primaryColor
+                )
+                Text(
+                    text = "·",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DaySpaceTheme.colors.textSecondary
+                )
+                Text(
+                    text = if (isEnglish) "Best ${summary.bestChain}d" else "Đỉnh ${summary.bestChain}n",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = amberColor
+                )
             }
+        }
 
-            // 12 columns (weeks) x 7 rows (days)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                weeks.forEach { weekCol ->
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        weekCol.forEach { day ->
-                            val cellColor = when (day.intensity) {
-                                0 -> baseEmptyColor
-                                1 -> primaryColor.copy(alpha = 0.25f)
-                                2 -> primaryColor.copy(alpha = 0.48f)
-                                3 -> primaryColor.copy(alpha = 0.74f)
-                                else -> primaryColor
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(14.dp)
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .background(cellColor)
-                            )
+        // 12 columns (weeks) x 7 rows (days) popping crisply off clean canvas
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            weeks.forEach { weekCol ->
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    weekCol.forEach { day ->
+                        val cellColor = when (day.intensity) {
+                            0 -> baseEmptyColor
+                            1 -> primaryColor.copy(alpha = 0.25f)
+                            2 -> primaryColor.copy(alpha = 0.48f)
+                            3 -> primaryColor.copy(alpha = 0.74f)
+                            else -> primaryColor
                         }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(13.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(cellColor)
+                        )
                     }
                 }
             }
@@ -173,7 +168,8 @@ fun MoodCompassCard(
     todayMood: MoodCheckInEntry?,
     isEnglish: Boolean,
     onOpenCompass: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 0.dp
 ) {
     val word = remember(todayMood?.emotionId) {
         todayMood?.let { ApexBehavioralEngine.findEmotionWord(it.emotionId) }
@@ -185,47 +181,55 @@ fun MoodCompassCard(
         MoodQuadrant.LOW_UNPLEASANT, null -> MaterialTheme.colorScheme.tertiary
     }
 
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = accent.copy(alpha = 0.09f),
+    Row(
         modifier = modifier
-            .border(0.85.dp, accent.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
-            .clip(RoundedCornerShape(18.dp))
+            .fillMaxWidth()
+            .bouncyPress(pressedScale = 0.985f)
             .clickable(onClick = onOpenCompass)
+            .padding(horizontal = horizontalPadding, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Explore,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = if (isEnglish) "Mood Compass" else "La Bàn Cảm Xúc",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = DaySpaceTheme.colors.textPrimary,
-                    maxLines = 1
-                )
-            }
+        Icon(
+            imageVector = Icons.Filled.Explore,
+            contentDescription = null,
+            tint = if (word != null) accent else DaySpaceTheme.colors.textSecondary,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.width(18.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = if (isEnglish) "Mood Compass" else "La Bàn Cảm Xúc",
+                style = MaterialTheme.typography.bodyLarge,
+                color = DaySpaceTheme.colors.textPrimary,
+                maxLines = 1
+            )
             Text(
                 text = if (word != null) {
-                    if (isEnglish) "Today: ${word.labelEn}" else "Hôm nay: ${word.labelVi}"
+                    if (isEnglish) "Checked in today · ${word.labelEn}" else "Đã định danh hôm nay · ${word.labelVi}"
                 } else {
-                    if (isEnglish) "Name it to tame it (16 states)" else "Gọi tên cảm xúc (16 sắc thái)"
+                    if (isEnglish) "Name feelings precisely across 16 states" else "Gọi tên cảm xúc tinh tế qua 16 sắc thái"
                 },
                 style = MaterialTheme.typography.bodySmall,
-                color = if (word != null) accent else DaySpaceTheme.colors.textSecondary,
-                maxLines = 2
+                color = DaySpaceTheme.colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
+        if (word != null) {
+            Text(
+                text = if (isEnglish) word.labelEn else word.labelVi,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = accent,
+                modifier = Modifier.padding(end = 4.dp)
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = DaySpaceTheme.colors.textSecondary.copy(alpha = 0.6f),
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 
@@ -240,6 +244,7 @@ fun MoodCompassDialog(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val primaryColor = MaterialTheme.colorScheme.primary
     var selectedWord by remember(recentLogs.lastOrNull()?.id) {
         mutableStateOf(recentLogs.lastOrNull()?.let { ApexBehavioralEngine.findEmotionWord(it.emotionId) })
     }
@@ -256,19 +261,19 @@ fun MoodCompassDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = 12.dp,
             modifier = modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 20.dp)
-                .border(0.8.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(26.dp))
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 18.dp, end = 10.dp, top = 14.dp, bottom = 10.dp),
+                        .padding(start = 20.dp, end = 10.dp, top = 16.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -296,60 +301,86 @@ fun MoodCompassDialog(
                         .fillMaxWidth()
                         .heightIn(max = 500.dp)
                         .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    MoodQuadrant.entries.forEach { quadrant ->
+                    MoodQuadrant.entries.forEachIndexed { qIdx, quadrant ->
                         val qColor = quadrantTint(quadrant)
                         val words = remember(quadrant) {
                             ApexBehavioralEngine.moodCompassWords.filter { it.quadrant == quadrant }
                         }
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = qColor.copy(alpha = 0.08f),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .border(0.8.dp, qColor.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(qColor)
+                                )
                                 Text(
                                     text = if (isEnglish) quadrant.labelEn else quadrant.labelVi,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = qColor
+                                    color = DaySpaceTheme.colors.textPrimary
                                 )
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    words.forEach { w ->
-                                        val active = selectedWord?.id == w.id
-                                        FilterChip(
-                                            selected = active,
-                                            onClick = {
+                            }
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                words.forEach { w ->
+                                    val active = selectedWord?.id == w.id
+                                    Text(
+                                        text = if (isEnglish) w.labelEn else w.labelVi,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (active) Color.White else DaySpaceTheme.colors.textPrimary,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(18.dp))
+                                            .background(if (active) qColor else MaterialTheme.colorScheme.surface)
+                                            .border(
+                                                width = if (active) 0.dp else 0.75.dp,
+                                                color = if (active) Color.Transparent else DaySpaceTheme.colors.divider,
+                                                shape = RoundedCornerShape(18.dp)
+                                            )
+                                            .clickable {
                                                 performLayeredHaptic(haptic, HapticTier.MEDIUM_HABIT)
                                                 selectedWord = w
                                                 onSelectEmotion(w)
-                                            },
-                                            label = { Text(if (isEnglish) w.labelEn else w.labelVi) }
-                                        )
-                                    }
+                                            }
+                                            .padding(horizontal = 13.dp, vertical = 7.dp)
+                                    )
                                 }
                             }
+                        }
+                        if (qIdx < MoodQuadrant.entries.lastIndex) {
+                            HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
                         }
                     }
 
                     selectedWord?.let { activeWord ->
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                            modifier = Modifier.fillMaxWidth()
+                        HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min)
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(primaryColor)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
                             Column(
-                                modifier = Modifier.padding(14.dp),
+                                modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
@@ -360,7 +391,7 @@ fun MoodCompassDialog(
                                     },
                                     style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = primaryColor
                                 )
                                 Text(
                                     text = if (isEnglish) activeWord.regulationTipEn else activeWord.regulationTipVi,
@@ -399,67 +430,61 @@ fun UlyssesPactCard(
     totalXp: Int,
     isEnglish: Boolean,
     onOpenPactDialog: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 0.dp
 ) {
-    val primaryColor = MaterialTheme.colorScheme.primary
     val amberColor = DaySpaceTheme.colors.folderAmber
-    val accent = if (activePact != null) amberColor else primaryColor
+    val accent = if (activePact != null) amberColor else DaySpaceTheme.colors.textSecondary
 
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = accent.copy(alpha = 0.09f),
+    Row(
         modifier = modifier
-            .border(0.85.dp, accent.copy(alpha = 0.30f), RoundedCornerShape(18.dp))
-            .clip(RoundedCornerShape(18.dp))
+            .fillMaxWidth()
+            .bouncyPress(pressedScale = 0.985f)
             .clickable(onClick = onOpenPactDialog)
+            .padding(horizontal = horizontalPadding, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Gavel,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = if (isEnglish) "Ulysses Pact" else "Khế Ước Cam Kết",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = DaySpaceTheme.colors.textPrimary,
-                    maxLines = 1
-                )
-            }
-            if (activePact != null) {
-                Text(
-                    text = if (isEnglish) {
-                        "${activePact.type.titleEn}: $progressCount/${activePact.type.targetCount}"
-                    } else {
-                        "${activePact.type.titleVi}: $progressCount/${activePact.type.targetCount}"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = accent,
-                    maxLines = 2
-                )
-            } else {
-                Text(
-                    text = if (isEnglish) {
-                        "Stake XP · Double return ($totalXp XP)"
-                    } else {
-                        "Cược XP cam kết · Thưởng x2 ($totalXp XP)"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = DaySpaceTheme.colors.textSecondary,
-                    maxLines = 2
-                )
-            }
+        Icon(
+            imageVector = Icons.Filled.Gavel,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.width(18.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = if (isEnglish) "Ulysses Pact" else "Khế Ước Cam Kết",
+                style = MaterialTheme.typography.bodyLarge,
+                color = DaySpaceTheme.colors.textPrimary,
+                maxLines = 1
+            )
+            Text(
+                text = if (activePact != null) {
+                    if (isEnglish) activePact.type.titleEn else activePact.type.titleVi
+                } else {
+                    if (isEnglish) "Stake XP for double return ($totalXp XP)" else "Cược XP cam kết · Thưởng x2 ($totalXp XP)"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = DaySpaceTheme.colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
+        if (activePact != null) {
+            Text(
+                text = "$progressCount/${activePact.type.targetCount}",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = amberColor,
+                modifier = Modifier.padding(end = 4.dp)
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = DaySpaceTheme.colors.textSecondary.copy(alpha = 0.6f),
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 
@@ -485,19 +510,19 @@ fun UlyssesPactDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = 12.dp,
             modifier = modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 20.dp)
-                .border(0.8.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(26.dp))
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 18.dp, end = 10.dp, top = 14.dp, bottom = 10.dp),
+                        .padding(start = 20.dp, end = 10.dp, top = 16.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -525,19 +550,25 @@ fun UlyssesPactDialog(
                         .fillMaxWidth()
                         .heightIn(max = 490.dp)
                         .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (activePact != null) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp),
-                            color = amberColor.copy(alpha = 0.11f),
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(1.dp, amberColor.copy(alpha = 0.40f), RoundedCornerShape(18.dp))
+                                .height(IntrinsicSize.Min)
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .fillMaxHeight()
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(amberColor)
+                            )
+                            Spacer(modifier = Modifier.width(12.dp))
                             Column(
-                                modifier = Modifier.padding(14.dp),
+                                modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Text(
@@ -560,10 +591,11 @@ fun UlyssesPactDialog(
                                 LinearProgressIndicator(
                                     progress = { (activeProgress.toFloat() / activePact.type.targetCount.coerceAtLeast(1)).coerceIn(0f, 1f) },
                                     color = amberColor,
+                                    trackColor = DaySpaceTheme.colors.divider,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(6.dp)
-                                        .clip(RoundedCornerShape(3.dp))
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(2.dp))
                                 )
                                 Text(
                                     text = if (isEnglish) {
@@ -583,46 +615,60 @@ fun UlyssesPactDialog(
                             fontWeight = FontWeight.SemiBold,
                             color = DaySpaceTheme.colors.textPrimary
                         )
-                        UlyssesPactType.entries.forEach { pactType ->
-                            val isSelected = selectedType == pactType
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (isSelected) primaryColor.copy(alpha = 0.11f) else DaySpaceTheme.colors.surfaceSubtle,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .border(
-                                        width = if (isSelected) 1.3.dp else 0.8.dp,
-                                        color = if (isSelected) primaryColor else DaySpaceTheme.colors.divider,
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable { selectedType = pactType }
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            UlyssesPactType.entries.forEachIndexed { idx, pactType ->
+                                val isSelected = selectedType == pactType
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { selectedType = pactType }
+                                        .padding(vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
-                                    Text(
-                                        text = if (isEnglish) pactType.titleEn else pactType.titleVi,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isSelected) primaryColor else DaySpaceTheme.colors.textPrimary
+                                    Icon(
+                                        imageVector = if (isSelected) Icons.Filled.RadioButtonChecked else Icons.Filled.RadioButtonUnchecked,
+                                        contentDescription = null,
+                                        tint = if (isSelected) primaryColor else DaySpaceTheme.colors.textSecondary.copy(alpha = 0.55f),
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                    Text(
-                                        text = if (isEnglish) pactType.descEn else pactType.descVi,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = DaySpaceTheme.colors.textSecondary
-                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isEnglish) pactType.titleEn else pactType.titleVi,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (isSelected) primaryColor else DaySpaceTheme.colors.textPrimary
+                                        )
+                                        Text(
+                                            text = if (isEnglish) pactType.descEn else pactType.descVi,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = DaySpaceTheme.colors.textSecondary
+                                        )
+                                    }
+                                }
+                                if (idx < UlyssesPactType.entries.lastIndex) {
+                                    HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
                                 }
                             }
                         }
 
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(50, 100, 150).forEach { xp ->
-                                FilterChip(
-                                    selected = stakeAmount == xp,
-                                    onClick = { stakeAmount = xp },
-                                    label = { Text("${xp} XP → x2") }
+                                val selected = stakeAmount == xp
+                                Text(
+                                    text = "$xp XP → x2",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) primaryColor else DaySpaceTheme.colors.textSecondary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (selected) primaryColor.copy(alpha = 0.11f) else Color.Transparent)
+                                        .clickable { stakeAmount = xp }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp)
                                 )
                             }
                         }
@@ -632,7 +678,7 @@ fun UlyssesPactDialog(
                                 performLayeredHaptic(haptic, HapticTier.CELEBRATION_BURST)
                                 onCreatePact(selectedType, stakeAmount)
                             },
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
@@ -691,85 +737,88 @@ fun PhoenixRecoveryBanner(
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
     val amberColor = DaySpaceTheme.colors.folderAmber
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = amberColor.copy(alpha = 0.11f),
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .border(0.9.dp, amberColor.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
+            .height(IntrinsicSize.Min)
+            .padding(vertical = 2.dp)
     ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(2.dp))
+                .background(amberColor)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(34.dp)
-                        .clip(CircleShape)
-                        .background(amberColor.copy(alpha = 0.18f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.LocalFireDepartment,
-                        contentDescription = null,
-                        tint = amberColor,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isEnglish) state.titleEn else state.titleVi,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = DaySpaceTheme.colors.textPrimary
-                    )
-                    Text(
-                        text = if (isEnglish) state.messageEn else state.messageVi,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = DaySpaceTheme.colors.textSecondary
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Filled.LocalFireDepartment,
+                    contentDescription = null,
+                    tint = amberColor,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = if (isEnglish) state.titleEn else state.titleVi,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = DaySpaceTheme.colors.textPrimary
+                )
             }
-
+            Text(
+                text = if (isEnglish) state.messageEn else state.messageVi,
+                style = MaterialTheme.typography.bodySmall,
+                color = DaySpaceTheme.colors.textSecondary
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Button(
-                    onClick = onStartMicroRecovery,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.SelfImprovement,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = if (isEnglish) "10m Gentle Restart" else "Tái khởi 10 phút",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                OutlinedButton(
-                    onClick = onClaimRecovery,
-                    shape = RoundedCornerShape(12.dp)
-                ) {
+                TextButton(onClick = onClaimRecovery) {
                     Icon(
                         imageVector = Icons.Filled.AutoAwesome,
+                        contentDescription = null,
+                        tint = amberColor,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "+${state.bonusXp} XP",
+                        fontWeight = FontWeight.Bold,
+                        color = amberColor
+                    )
+                }
+                TextButton(onClick = onStartMicroRecovery) {
+                    Icon(
+                        imageVector = Icons.Filled.SelfImprovement,
                         contentDescription = null,
                         tint = primaryColor,
                         modifier = Modifier.size(15.dp)
                     )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = if (isEnglish) "10m Gentle Restart" else "Tái khởi 10 phút",
+                        fontWeight = FontWeight.Bold,
+                        color = primaryColor
+                    )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("+${state.bonusXp} XP")
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = primaryColor,
+                        modifier = Modifier.size(14.dp)
+                    )
                 }
             }
         }
     }
 }
+

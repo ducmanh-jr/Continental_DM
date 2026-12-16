@@ -15,8 +15,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -52,13 +54,11 @@ import androidx.compose.material.icons.filled.StarOutline
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -118,7 +118,7 @@ fun DailyMomentumProgressCard(
     modifier: Modifier = Modifier
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
-    val trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+    val trackColor = DaySpaceTheme.colors.divider
     val animatedProgress by animateFloatAsState(
         targetValue = (snapshot.progressPercent / 100f).coerceIn(0.15f, 1f),
         animationSpec = tween(durationMillis = 520, easing = FastOutSlowInEasing),
@@ -152,154 +152,117 @@ fun DailyMomentumProgressCard(
         )
     }
 
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .border(
-                width = 0.85.dp,
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                shape = RoundedCornerShape(20.dp)
-            )
+            .padding(vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            Box(
+                modifier = Modifier.size(62.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier.size(60.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val strokeW = 6.dp.toPx()
-                        drawArc(
-                            color = trackColor,
-                            startAngle = 0f,
-                            sweepAngle = 360f,
-                            useCenter = false,
-                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                        )
-                        drawArc(
-                            color = if (snapshot.isComplete) moodColor else primaryColor,
-                            startAngle = -90f,
-                            sweepAngle = 360f * animatedProgress,
-                            useCenter = false,
-                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                        )
-                    }
-                    AnimatedCounterText(
-                        value = "${snapshot.progressPercent}%",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = DaySpaceTheme.colors.textPrimary
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val strokeW = 5.dp.toPx()
+                    drawArc(
+                        color = trackColor,
+                        startAngle = 0f,
+                        sweepAngle = 360f,
+                        useCenter = false,
+                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
+                    )
+                    drawArc(
+                        color = if (snapshot.isComplete) moodColor else primaryColor,
+                        startAngle = -90f,
+                        sweepAngle = 360f * animatedProgress,
+                        useCenter = false,
+                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
                     )
                 }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = moodColor.copy(alpha = 0.14f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = moodIcon,
-                                    contentDescription = null,
-                                    tint = moodColor,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = moodLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = moodColor
-                                )
-                            }
-                        }
-                        if (snapshot.isOverdrive) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = DaySpaceTheme.colors.success.copy(alpha = 0.14f)
-                            ) {
-                                Text(
-                                    text = if (isEnglish) "Overdrive · Flow" else "Vượt ngưỡng · Flow",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = DaySpaceTheme.colors.success,
-                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        text = if (isEnglish) snapshot.headlineEn else snapshot.headlineVi,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = DaySpaceTheme.colors.textPrimary
-                    )
-                    Text(
-                        text = if (isEnglish) snapshot.zeigarnikCtaEn else snapshot.zeigarnikCtaVi,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = DaySpaceTheme.colors.textSecondary
-                    )
-                }
+                AnimatedCounterText(
+                    value = "${snapshot.progressPercent}%",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = DaySpaceTheme.colors.textPrimary
+                )
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Button(
-                    onClick = onOpenEveningClosure,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.NightsStay,
+                        imageVector = moodIcon,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                        tint = moodColor,
+                        modifier = Modifier.size(13.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = if (isEnglish) "Close Day 60s" else "Khép ngày 60s",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontSize = 12.sp
+                        text = if (snapshot.isOverdrive) {
+                            "$moodLabel · Flow"
+                        } else {
+                            moodLabel
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = moodColor
                     )
                 }
-                OutlinedButton(
-                    onClick = onOpenWeeklyWrapped,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (isEnglish) "Week Story" else "Tổng kết tuần",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        fontSize = 12.sp
-                    )
-                }
+                Text(
+                    text = if (isEnglish) snapshot.headlineEn else snapshot.headlineVi,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = DaySpaceTheme.colors.textPrimary
+                )
+                Text(
+                    text = if (isEnglish) snapshot.zeigarnikCtaEn else snapshot.zeigarnikCtaVi,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DaySpaceTheme.colors.textSecondary
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onOpenWeeklyWrapped) {
+                Icon(
+                    imageVector = Icons.Filled.AutoAwesome,
+                    contentDescription = null,
+                    tint = DaySpaceTheme.colors.textSecondary,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = if (isEnglish) "Week Story" else "Tổng kết tuần",
+                    color = DaySpaceTheme.colors.textSecondary,
+                    fontSize = 12.sp
+                )
+            }
+            TextButton(onClick = onOpenEveningClosure) {
+                Icon(
+                    imageVector = Icons.Filled.NightsStay,
+                    contentDescription = null,
+                    tint = primaryColor,
+                    modifier = Modifier.size(15.dp)
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = if (isEnglish) "Close Day 60s →" else "Khép ngày 60s →",
+                    fontWeight = FontWeight.Bold,
+                    color = primaryColor,
+                    fontSize = 12.sp
+                )
             }
         }
     }
@@ -369,18 +332,16 @@ fun MemoryFlashbackBanner(
     }
     if (!fileExists) return
 
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .bouncyPress(0.97f)
+            .bouncyPress(0.985f)
             .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -404,7 +365,7 @@ fun MemoryFlashbackBanner(
                         imageVector = Icons.Filled.History,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(13.dp)
                     )
                     Text(
                         text = if (isEnglish) "Memory Flashback" else "Hồi ức bất ngờ",
@@ -429,6 +390,7 @@ fun MemoryFlashbackBanner(
                 modifier = Modifier.size(18.dp)
             )
         }
+        HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
     }
 }
 
@@ -1071,16 +1033,23 @@ fun ResurfacedKnowledgeCard(
 ) {
     val haptic = LocalHapticFeedback.current
     val primaryColor = MaterialTheme.colorScheme.primary
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .border(0.8.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(18.dp))
+            .height(IntrinsicSize.Min)
+            .padding(vertical = 2.dp)
     ) {
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(2.dp))
+                .background(primaryColor)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1089,13 +1058,13 @@ fun ResurfacedKnowledgeCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Lightbulb,
                         contentDescription = null,
                         tint = primaryColor,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = if (isEnglish) item.sourceLabelEn else item.sourceLabelVi,
@@ -1133,20 +1102,21 @@ fun ResurfacedKnowledgeCard(
                 TextButton(onClick = onDismissItem) {
                     Text(
                         text = if (isEnglish) "Later" else "Để sau",
-                        style = MaterialTheme.typography.labelMedium
+                        style = MaterialTheme.typography.labelMedium,
+                        color = DaySpaceTheme.colors.textSecondary
                     )
                 }
-                Spacer(modifier = Modifier.width(4.dp))
-                Button(
+                TextButton(
                     onClick = {
                         performLayeredHaptic(haptic, HapticTier.CELEBRATION_BURST)
                         onAcknowledge()
-                    },
-                    shape = RoundedCornerShape(12.dp)
+                    }
                 ) {
                     Text(
                         text = if (isEnglish) "Still resonates" else "Vẫn rất thấm",
-                        style = MaterialTheme.typography.labelMedium
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = primaryColor
                     )
                 }
             }
@@ -1166,12 +1136,12 @@ fun FreshStartBanner(
     val primaryColor = MaterialTheme.colorScheme.primary
     if (compact) {
         Surface(
-            shape = RoundedCornerShape(20.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 6.dp,
+            shadowElevation = 4.dp,
             modifier = modifier
-                .border(0.9.dp, primaryColor.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
-                .clip(RoundedCornerShape(20.dp))
+                .border(0.6.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(24.dp))
+                .clip(RoundedCornerShape(24.dp))
                 .clickable(onClick = onAction)
         ) {
             Row(
@@ -1214,67 +1184,54 @@ fun FreshStartBanner(
         return
     }
 
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = primaryColor.copy(alpha = 0.09f),
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .border(0.9.dp, primaryColor.copy(alpha = 0.30f), RoundedCornerShape(18.dp))
+            .height(IntrinsicSize.Min)
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Box(
+            modifier = Modifier
+                .width(3.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(2.dp))
+                .background(primaryColor)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(primaryColor.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.AutoAwesome,
-                    contentDescription = null,
-                    tint = primaryColor,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = if (isEnglish) prompt.badgeEn else prompt.badgeVi,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = primaryColor
-                )
-                Text(
-                    text = if (isEnglish) prompt.titleEn else prompt.titleVi,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = DaySpaceTheme.colors.textPrimary
-                )
-            }
-            Button(
-                onClick = onAction,
-                shape = RoundedCornerShape(12.dp)
-            ) {
-                Text(
-                    text = if (isEnglish) prompt.ctaEn else prompt.ctaVi,
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1
-                )
-            }
-            IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
-                Icon(
-                    imageVector = Icons.Filled.Close,
-                    contentDescription = if (isEnglish) "Dismiss" else "Đóng",
-                    tint = DaySpaceTheme.colors.textSecondary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
+            Text(
+                text = if (isEnglish) prompt.badgeEn else prompt.badgeVi,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = primaryColor
+            )
+            Text(
+                text = if (isEnglish) prompt.titleEn else prompt.titleVi,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = DaySpaceTheme.colors.textPrimary
+            )
+        }
+        TextButton(onClick = onAction) {
+            Text(
+                text = if (isEnglish) prompt.ctaEn else prompt.ctaVi,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = primaryColor,
+                maxLines = 1
+            )
+        }
+        IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+            Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = if (isEnglish) "Dismiss" else "Đóng",
+                tint = DaySpaceTheme.colors.textSecondary,
+                modifier = Modifier.size(15.dp)
+            )
         }
     }
 }
@@ -1341,15 +1298,14 @@ fun FlowEntryDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            shadowElevation = 14.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = 12.dp,
             modifier = modifier
                 .fillMaxWidth()
                 .imePadding()
                 .padding(horizontal = 18.dp)
-                .border(0.8.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(26.dp))
         ) {
             if (isBreathingPhase) {
                 Column(
@@ -1381,8 +1337,8 @@ fun FlowEntryDialog(
                                     scaleY = animatedBreathScale
                                 }
                                 .clip(CircleShape)
-                                .background(primaryColor.copy(alpha = 0.16f))
-                                .border(2.dp, primaryColor.copy(alpha = 0.55f), CircleShape),
+                                .background(primaryColor.copy(alpha = 0.10f))
+                                .border(1.8.dp, primaryColor, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -1408,29 +1364,25 @@ fun FlowEntryDialog(
                 val presets = listOf(
                     Triple(
                         10,
-                        if (isEnglish) "10m Gentle" else "10p Nhẹ nhàng",
-                        if (isEnglish) "Low friction start" else "Chống trì hoãn"
+                        if (isEnglish) "10m" else "10p",
+                        if (isEnglish) "Gentle" else "Nhẹ nhàng"
                     ),
                     Triple(
                         25,
-                        if (isEnglish) "25m Focus" else "25p Chuẩn",
-                        if (isEnglish) "Pomodoro Flow" else "Nhịp Flow cân bằng"
+                        if (isEnglish) "25m" else "25p",
+                        if (isEnglish) "Balanced" else "Chuẩn Flow"
                     ),
                     Triple(
                         50,
-                        if (isEnglish) "50m Deep" else "50p Sâu",
-                        if (isEnglish) "Immersion block" else "Đắm chìm hoàn toàn"
+                        if (isEnglish) "50m" else "50p",
+                        if (isEnglish) "Deep" else "Đắm chìm"
                     )
                 )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 20.dp, end = 10.dp, top = 16.dp, bottom = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1451,142 +1403,166 @@ fun FlowEntryDialog(
                                 color = DaySpaceTheme.colors.textPrimary
                             )
                         }
-                        IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                        IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
                             Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(18.dp))
                         }
                     }
+                    HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
 
-                    OutlinedTextField(
-                        value = sessionTitle,
-                        onValueChange = { sessionTitle = it },
-                        label = { Text(if (isEnglish) "Single focus target" else "Mục tiêu duy nhất lúc này") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        presets.forEach { (mins, label, sub) ->
-                            val selected = selectedMinutes == mins
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (selected) primaryColor.copy(alpha = 0.13f) else DaySpaceTheme.colors.surfaceSubtle,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .border(
-                                        width = if (selected) 1.4.dp else 0.8.dp,
-                                        color = if (selected) primaryColor else DaySpaceTheme.colors.divider,
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable {
-                                        performLayeredHaptic(haptic, HapticTier.LIGHT_TICK)
-                                        selectedMinutes = mins
+                        OutlinedTextField(
+                            value = sessionTitle,
+                            onValueChange = { sessionTitle = it },
+                            label = { Text(if (isEnglish) "Single focus target" else "Mục tiêu duy nhất lúc này") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                presets.forEach { (mins, label, sub) ->
+                                    val selected = selectedMinutes == mins
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                performLayeredHaptic(haptic, HapticTier.LIGHT_TICK)
+                                                selectedMinutes = mins
+                                            }
+                                            .padding(top = 6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                            color = if (selected) primaryColor else DaySpaceTheme.colors.textSecondary
+                                        )
+                                        Text(
+                                            text = sub,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (selected) primaryColor else DaySpaceTheme.colors.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth(0.72f)
+                                                .height(2.5.dp)
+                                                .clip(RoundedCornerShape(2.dp))
+                                                .background(if (selected) primaryColor else Color.Transparent)
+                                        )
                                     }
+                                }
+                            }
+                            HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+                        }
+
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = if (isEnglish) "Ambient soundscape" else "Âm thanh kích hoạt Flow",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = DaySpaceTheme.colors.textPrimary
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
+                                FlowSoundMode.entries.forEach { mode ->
+                                    val selected = selectedSoundMode == mode
                                     Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (selected) primaryColor else DaySpaceTheme.colors.textPrimary,
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = sub,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 10.sp,
-                                        color = DaySpaceTheme.colors.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        text = if (isEnglish) mode.labelEn else mode.labelVi,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) primaryColor else DaySpaceTheme.colors.textSecondary,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(if (selected) primaryColor.copy(alpha = 0.10f) else Color.Transparent)
+                                            .clickable { onSelectSoundMode(mode) }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
                                     )
                                 }
                             }
+                            if (selectedSoundMode != FlowSoundMode.OFF) {
+                                Slider(
+                                    value = soundVolume.coerceIn(0.1f, 1f),
+                                    onValueChange = onChangeSoundVolume,
+                                    valueRange = 0.1f..1f,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
-                    }
 
-                    Text(
-                        text = if (isEnglish) "Ambient soundscape" else "Âm thanh kích hoạt Flow",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = DaySpaceTheme.colors.textPrimary
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        FlowSoundMode.entries.forEach { mode ->
-                            FilterChip(
-                                selected = selectedSoundMode == mode,
-                                onClick = { onSelectSoundMode(mode) },
-                                label = { Text(if (isEnglish) mode.labelEn else mode.labelVi, fontSize = 12.sp) }
-                            )
-                        }
-                    }
-                    if (selectedSoundMode != FlowSoundMode.OFF) {
-                        Slider(
-                            value = soundVolume.coerceIn(0.1f, 1f),
-                            onValueChange = onChangeSoundVolume,
-                            valueRange = 0.1f..1f,
+                        OutlinedTextField(
+                            value = temptationReward,
+                            onValueChange = { temptationReward = it },
+                            label = {
+                                Text(
+                                    if (isEnglish) "Reward after session (optional)" else "Tự thưởng sau phiên (tùy chọn)"
+                                )
+                            },
+                            singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
-                    }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val rewardChips = if (isEnglish) {
+                                listOf("Coffee break", "15m music", "5m eye rest")
+                            } else {
+                                listOf("Uống cà phê", "15p nghe nhạc", "Nghỉ mắt 5p")
+                            }
+                            rewardChips.forEach { chip ->
+                                val selected = temptationReward == chip
+                                Text(
+                                    text = "+ $chip",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (selected) primaryColor else DaySpaceTheme.colors.textSecondary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (selected) primaryColor.copy(alpha = 0.10f) else Color.Transparent)
+                                        .clickable { temptationReward = if (selected) "" else chip }
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
 
-                    OutlinedTextField(
-                        value = temptationReward,
-                        onValueChange = { temptationReward = it },
-                        label = {
+                        Button(
+                            onClick = { isBreathingPhase = true },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
                             Text(
-                                if (isEnglish) "Temptation bundle (reward after)" else "Tự thưởng sau phiên (Temptation Bundling)"
-                            )
-                        },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        val rewardChips = if (isEnglish) {
-                            listOf("Coffee break", "15m music", "5m eye rest")
-                        } else {
-                            listOf("Uống cà phê", "15p nghe nhạc", "Nghỉ mắt 5p")
-                        }
-                        rewardChips.forEach { chip ->
-                            FilterChip(
-                                selected = temptationReward == chip,
-                                onClick = { temptationReward = if (temptationReward == chip) "" else chip },
-                                label = { Text(chip, fontSize = 12.sp) }
+                                text = if (isEnglish) "6s Mindful Breath & Start" else "Hít thở 6 giây & Bắt đầu",
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
-                    }
-
-                    Button(
-                        onClick = { isBreathingPhase = true },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = if (isEnglish) "6s Mindful Breath & Start" else "Hít thở 6 giây & Bắt đầu",
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(onClick = launchNow) {
-                            Text(if (isEnglish) "Start immediately" else "Bắt đầu ngay")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            TextButton(onClick = launchNow) {
+                                Text(
+                                    text = if (isEnglish) "Start immediately" else "Bắt đầu ngay",
+                                    color = DaySpaceTheme.colors.textSecondary
+                                )
+                            }
                         }
                     }
                 }

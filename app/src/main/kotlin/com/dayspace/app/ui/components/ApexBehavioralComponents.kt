@@ -12,7 +12,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -20,8 +19,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -35,6 +36,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BatteryChargingFull
 import androidx.compose.material.icons.filled.Bedtime
@@ -50,15 +53,12 @@ import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Spa
-import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -85,6 +85,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -123,67 +124,60 @@ fun MorningReadinessCard(
         ReadinessZone.STEADY -> primaryColor
         ReadinessZone.RESTORE -> DaySpaceTheme.colors.warning
     }
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = zoneColor.copy(alpha = 0.09f),
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .border(0.9.dp, zoneColor.copy(alpha = 0.30f), RoundedCornerShape(18.dp))
+            .padding(vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
+        // Editorial hero score + vertical hairline + readiness verdict
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(CircleShape)
-                        .background(zoneColor.copy(alpha = 0.16f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "${snapshot.score}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = zoneColor
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Speed,
-                            contentDescription = null,
-                            tint = zoneColor,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = if (isEnglish) "Readiness · ${snapshot.titleEn}" else "Phong độ · ${snapshot.titleVi}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = zoneColor
-                        )
-                    }
-                    Text(
-                        text = if (isEnglish) snapshot.adviceEn else snapshot.adviceVi,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = DaySpaceTheme.colors.textPrimary
-                    )
-                }
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = "${snapshot.score}",
+                    fontSize = 34.sp,
+                    lineHeight = 36.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = zoneColor
+                )
+                Text(
+                    text = "/100",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DaySpaceTheme.colors.textSecondary,
+                    modifier = Modifier.padding(bottom = 4.dp, start = 2.dp)
+                )
             }
-
-            // 3-second subjective energy check-in
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .height(36.dp)
+                    .background(DaySpaceTheme.colors.divider)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
+                Text(
+                    text = if (isEnglish) "Readiness · ${snapshot.titleEn}" else "Phong độ · ${snapshot.titleVi}",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = zoneColor
+                )
+                Text(
+                    text = if (isEnglish) snapshot.adviceEn else snapshot.adviceVi,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = DaySpaceTheme.colors.textPrimary
+                )
+            }
+        }
+
+        // Minimal 3-tab underline strip for 3-second energy check-in
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(modifier = Modifier.fillMaxWidth()) {
                 val energyChoices = listOf(
                     Triple(1, Icons.Filled.Bolt, if (isEnglish) "High" else "Tràn đầy"),
                     Triple(0, Icons.Filled.BatteryChargingFull, if (isEnglish) "Steady" else "Bình ổn"),
@@ -191,24 +185,19 @@ fun MorningReadinessCard(
                 )
                 energyChoices.forEach { (value, icon, label) ->
                     val chosen = selectedEnergy == value
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (chosen) zoneColor.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                    Column(
                         modifier = Modifier
                             .weight(1f)
-                            .border(
-                                width = if (chosen) 1.2.dp else 0.7.dp,
-                                color = if (chosen) zoneColor else DaySpaceTheme.colors.divider,
-                                shape = RoundedCornerShape(10.dp)
-                            )
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(6.dp))
                             .clickable {
                                 performLayeredHaptic(haptic, HapticTier.LIGHT_TICK)
                                 onSelectMorningEnergy(value)
                             }
+                            .padding(top = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -227,34 +216,52 @@ fun MorningReadinessCard(
                                 maxLines = 1
                             )
                         }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.72f)
+                                .height(2.dp)
+                                .clip(RoundedCornerShape(1.dp))
+                                .background(if (chosen) zoneColor else Color.Transparent)
+                        )
                     }
                 }
             }
+            HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
+        }
 
-            val factors = if (isEnglish) snapshot.factorsEn else snapshot.factorsVi
-            if (factors.isNotEmpty()) {
-                Text(
-                    text = factors.joinToString(" · "),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = DaySpaceTheme.colors.textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Button(
-                onClick = { onStartSuggestedFocus(snapshot.suggestedFocusMinutes) },
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
+        val factors = if (isEnglish) snapshot.factorsEn else snapshot.factorsVi
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = factors.joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall,
+                color = DaySpaceTheme.colors.textSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(end = 8.dp)
+            )
+            TextButton(onClick = { onStartSuggestedFocus(snapshot.suggestedFocusMinutes) }) {
                 Text(
                     text = if (isEnglish) {
-                        "Suggested Flow · ${snapshot.suggestedFocusMinutes}m"
+                        "Flow ${snapshot.suggestedFocusMinutes}m"
                     } else {
-                        "Bắt đầu nhịp gợi ý · ${snapshot.suggestedFocusMinutes} phút"
+                        "Nhịp ${snapshot.suggestedFocusMinutes}p"
                     },
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Bold,
+                    color = primaryColor
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                    contentDescription = null,
+                    tint = primaryColor,
+                    modifier = Modifier.size(15.dp)
                 )
             }
         }
@@ -290,110 +297,100 @@ fun DailyQuestChestCard(
         label = "chestScaleAnim"
     )
 
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .border(
-                width = if (canClaim) 1.3.dp else 0.8.dp,
-                color = if (canClaim) primaryColor else DaySpaceTheme.colors.divider,
-                shape = RoundedCornerShape(18.dp)
-            )
+            .padding(vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isEnglish) "Daily Quest Trio ($completedCount/${quests.size})" else "Bộ 3 Nhiệm Vụ Ngày ($completedCount/${quests.size})",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = DaySpaceTheme.colors.textPrimary
-                    )
-                    Text(
-                        text = if (chestClaimedToday) {
-                            if (isEnglish) "Mystery Chest claimed today!" else "Đã mở Rương Bí Ẩn hôm nay!"
-                        } else if (allDone) {
-                            if (isEnglish) "Tap the chest to claim your surprise reward!" else "Chạm để mở Rương Bí Ẩn nhận quà ngẫu nhiên!"
-                        } else {
-                            if (isEnglish) "Complete all 3 to unlock Mystery Chest" else "Xong cả 3 nhiệm vụ để mở Rương Bí Ẩn"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (canClaim) primaryColor else DaySpaceTheme.colors.textSecondary
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .graphicsLayer {
-                            scaleX = chestScale
-                            scaleY = chestScale
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (isEnglish) "Daily Quest Trio ($completedCount/${quests.size})" else "Bộ 3 Nhiệm Vụ Ngày ($completedCount/${quests.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = DaySpaceTheme.colors.textPrimary
+                )
+                Text(
+                    text = if (chestClaimedToday) {
+                        if (isEnglish) "Mystery Chest claimed today" else "Đã mở Rương Bí Ẩn hôm nay"
+                    } else if (allDone) {
+                        if (isEnglish) "Tap the glowing chest to unlock!" else "Chạm vào rương để nhận quà bất ngờ!"
+                    } else {
+                        if (isEnglish) "Complete all 3 to unlock Mystery Chest" else "Xong cả 3 nhiệm vụ để mở Rương Bí Ẩn"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (canClaim) primaryColor else DaySpaceTheme.colors.textSecondary
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .graphicsLayer {
+                        scaleX = chestScale
+                        scaleY = chestScale
+                    }
+                    .clip(CircleShape)
+                    .background(
+                        when {
+                            chestClaimedToday -> DaySpaceTheme.colors.success.copy(alpha = 0.14f)
+                            canClaim -> primaryColor
+                            else -> DaySpaceTheme.colors.surfaceSubtle
                         }
-                        .clip(CircleShape)
-                        .background(
-                            when {
-                                chestClaimedToday -> DaySpaceTheme.colors.success.copy(alpha = 0.14f)
-                                canClaim -> primaryColor
-                                else -> DaySpaceTheme.colors.surfaceSubtle
-                            }
-                        )
-                        .clickable(enabled = canClaim || canReviewTodayReward) {
-                            if (canClaim) {
-                                performLayeredHaptic(haptic, HapticTier.CELEBRATION_BURST)
-                                onClaimChest()
-                            }
-                            showRewardDialog = true
-                        },
-                    contentAlignment = Alignment.Center
+                    )
+                    .clickable(enabled = canClaim || canReviewTodayReward) {
+                        if (canClaim) {
+                            performLayeredHaptic(haptic, HapticTier.CELEBRATION_BURST)
+                            onClaimChest()
+                        }
+                        showRewardDialog = true
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.CardGiftcard,
+                    contentDescription = null,
+                    tint = when {
+                        chestClaimedToday -> DaySpaceTheme.colors.success
+                        canClaim -> MaterialTheme.colorScheme.onPrimary
+                        else -> DaySpaceTheme.colors.textSecondary
+                    },
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            quests.forEach { quest ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.CardGiftcard,
+                        imageVector = if (quest.completed) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
                         contentDescription = null,
-                        tint = when {
-                            chestClaimedToday -> DaySpaceTheme.colors.success
-                            canClaim -> MaterialTheme.colorScheme.onPrimary
-                            else -> DaySpaceTheme.colors.textSecondary
-                        },
-                        modifier = Modifier.size(22.dp)
+                        tint = if (quest.completed) DaySpaceTheme.colors.success else DaySpaceTheme.colors.textSecondary.copy(alpha = 0.55f),
+                        modifier = Modifier.size(17.dp)
                     )
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                quests.forEach { quest ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (quest.completed) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                            contentDescription = null,
-                            tint = if (quest.completed) DaySpaceTheme.colors.success else DaySpaceTheme.colors.textSecondary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = if (isEnglish) quest.titleEn else quest.titleVi,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (quest.completed) DaySpaceTheme.colors.textSecondary else DaySpaceTheme.colors.textPrimary,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "+${quest.xpReward} XP",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (quest.completed) DaySpaceTheme.colors.success else primaryColor
-                        )
-                    }
+                    Text(
+                        text = if (isEnglish) quest.titleEn else quest.titleVi,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (quest.completed) DaySpaceTheme.colors.textSecondary else DaySpaceTheme.colors.textPrimary,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "+${quest.xpReward} XP",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (quest.completed) DaySpaceTheme.colors.success else primaryColor
+                    )
                 }
             }
         }
@@ -449,9 +446,10 @@ private fun MysteryChestRevealDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 8.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = 14.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
@@ -460,12 +458,11 @@ private fun MysteryChestRevealDialog(
                     scaleX = flipScale.value
                     scaleY = flipScale.value
                 }
-                .border(1.dp, amberColor.copy(alpha = 0.45f), RoundedCornerShape(26.dp))
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(22.dp),
+                    .padding(24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -523,7 +520,7 @@ private fun MysteryChestRevealDialog(
                 )
                 Button(
                     onClick = onDismiss,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(if (isEnglish) "Collect Reward" else "Thu Thập Phần Thưởng")
@@ -541,132 +538,154 @@ fun RpgCharacterSheetCard(
     modifier: Modifier = Modifier
 ) {
     val primaryColor = MaterialTheme.colorScheme.primary
+    val amberColor = DaySpaceTheme.colors.folderAmber
     var selectedAttrKey by remember { mutableStateOf<String?>(null) }
     val levelFraction by animateFloatAsState(
         targetValue = (profile.currentLevelXp.toFloat() / profile.nextLevelXp.coerceAtLeast(1)).coerceIn(0.05f, 1f),
         animationSpec = tween(540, easing = FastOutSlowInEasing),
         label = "rpgLevelProgress"
     )
-    Surface(
-        shape = RoundedCornerShape(22.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f),
-        modifier = modifier
-            .fillMaxWidth()
-            .border(0.9.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(22.dp))
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
-                        text = if (isEnglish) "Level ${profile.level} · ${profile.rankTitleEn}" else "Cấp ${profile.level} · ${profile.rankTitleVi}",
-                        style = MaterialTheme.typography.titleMedium,
+                        text = if (isEnglish) "Lv.${profile.level}" else "Cấp ${profile.level}",
+                        style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.ExtraBold,
-                        color = DaySpaceTheme.colors.textPrimary
+                        color = primaryColor
                     )
                     Text(
-                        text = "${profile.totalXp} XP · ${profile.currentLevelXp}/${profile.nextLevelXp} XP",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = DaySpaceTheme.colors.textSecondary
+                        text = if (isEnglish) "· ${profile.rankTitleEn}" else "· ${profile.rankTitleVi}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = DaySpaceTheme.colors.textPrimary,
+                        modifier = Modifier.padding(bottom = 2.dp)
                     )
                 }
-                OutlinedButton(
-                    onClick = onOpenAchievements,
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.EmojiEvents,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = "${profile.unlockedCount}/${profile.achievements.size}",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-
-            LinearProgressIndicator(
-                progress = { levelFraction },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(4.dp))
-            )
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                RpgRadarChart(
-                    attributes = profile.attributes,
-                    modifier = Modifier.size(148.dp)
+                Text(
+                    text = "${profile.totalXp} XP · ${profile.currentLevelXp}/${profile.nextLevelXp} XP",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DaySpaceTheme.colors.textSecondary
                 )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    profile.attributes.forEach { attr ->
-                        val expanded = selectedAttrKey == attr.key
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (expanded) primaryColor.copy(alpha = 0.11f) else Color.Transparent,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    selectedAttrKey = if (expanded) null else attr.key
-                                }
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (isEnglish) attr.labelEn else attr.labelVi,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (expanded) primaryColor else DaySpaceTheme.colors.textSecondary
-                                )
-                                Text(
-                                    text = "${attr.score}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = primaryColor
-                                )
+            }
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onOpenAchievements)
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.EmojiEvents,
+                    contentDescription = null,
+                    tint = amberColor,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = "${profile.unlockedCount}/${profile.achievements.size}",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = DaySpaceTheme.colors.textPrimary
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = DaySpaceTheme.colors.textSecondary.copy(alpha = 0.65f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
+        LinearProgressIndicator(
+            progress = { levelFraction },
+            color = primaryColor,
+            trackColor = DaySpaceTheme.colors.divider,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(RoundedCornerShape(2.dp))
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            RpgRadarChart(
+                attributes = profile.attributes,
+                modifier = Modifier.size(154.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                profile.attributes.forEach { attr ->
+                    val expanded = selectedAttrKey == attr.key
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable {
+                                selectedAttrKey = if (expanded) null else attr.key
                             }
-                        }
+                            .padding(horizontal = 4.dp, vertical = 5.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isEnglish) attr.labelEn else attr.labelVi,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = if (expanded) FontWeight.Bold else FontWeight.Normal,
+                            color = if (expanded) primaryColor else DaySpaceTheme.colors.textSecondary
+                        )
+                        Text(
+                            text = "${attr.score}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (expanded) primaryColor else DaySpaceTheme.colors.textPrimary
+                        )
                     }
                 }
             }
+        }
 
-            val selectedAttr = profile.attributes.firstOrNull { it.key == selectedAttrKey }
-            if (selectedAttr != null) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = primaryColor.copy(alpha = 0.08f),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = if (isEnglish) {
-                            "${selectedAttr.labelEn} (${selectedAttr.xp} XP): ${selectedAttr.nextActionEn}"
-                        } else {
-                            "${selectedAttr.labelVi} (${selectedAttr.xp} XP): ${selectedAttr.nextActionVi}"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = DaySpaceTheme.colors.textPrimary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                    )
-                }
+        val selectedAttr = profile.attributes.firstOrNull { it.key == selectedAttrKey }
+        if (selectedAttr != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(2.5.dp)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(primaryColor)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = if (isEnglish) {
+                        "${selectedAttr.labelEn} (${selectedAttr.xp} XP): ${selectedAttr.nextActionEn}"
+                    } else {
+                        "${selectedAttr.labelVi} (${selectedAttr.xp} XP): ${selectedAttr.nextActionVi}"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DaySpaceTheme.colors.textPrimary,
+                    modifier = Modifier.padding(vertical = 2.dp)
+                )
             }
         }
     }
@@ -755,19 +774,19 @@ fun SecretAchievementsDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = 12.dp,
             modifier = modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 24.dp)
-                .border(0.8.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(26.dp))
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 18.dp, end = 10.dp, top = 14.dp, bottom = 10.dp),
+                        .padding(start = 20.dp, end = 10.dp, top = 16.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -794,10 +813,9 @@ fun SecretAchievementsDialog(
                         .fillMaxWidth()
                         .heightIn(max = 460.dp)
                         .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 20.dp, vertical = 8.dp)
                 ) {
-                    profile.achievements.forEach { badge ->
+                    profile.achievements.forEachIndexed { idx, badge ->
                         val ratio = (badge.currentValue.toFloat() / badge.targetValue.coerceAtLeast(1)).coerceIn(0f, 1f)
                         val nearMiss = !badge.unlocked && ratio >= 0.6f
                         val tint = when {
@@ -806,65 +824,59 @@ fun SecretAchievementsDialog(
                             nearMiss -> DaySpaceTheme.colors.warning
                             else -> DaySpaceTheme.colors.textSecondary
                         }
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (badge.unlocked) tint.copy(alpha = 0.10f) else DaySpaceTheme.colors.surfaceSubtle,
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .border(
-                                    width = if (nearMiss || badge.unlocked) 1.dp else 0.8.dp,
-                                    color = if (badge.unlocked || nearMiss) tint.copy(alpha = 0.40f) else DaySpaceTheme.colors.divider,
-                                    shape = RoundedCornerShape(16.dp)
-                                )
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            Icon(
+                                imageVector = if (badge.unlocked) Icons.Filled.EmojiEvents else Icons.Filled.Lock,
+                                contentDescription = null,
+                                tint = tint,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Icon(
-                                    imageVector = if (badge.unlocked) Icons.Filled.EmojiEvents else Icons.Filled.Lock,
-                                    contentDescription = null,
-                                    tint = tint,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = if (isEnglish) badge.titleEn else badge.titleVi,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (badge.unlocked) DaySpaceTheme.colors.textPrimary else DaySpaceTheme.colors.textSecondary
-                                        )
-                                        Text(
-                                            text = "${badge.currentValue}/${badge.targetValue}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = tint
-                                        )
-                                    }
                                     Text(
-                                        text = if (isEnglish) badge.descEn else badge.descVi,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = DaySpaceTheme.colors.textSecondary
+                                        text = if (isEnglish) badge.titleEn else badge.titleVi,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (badge.unlocked) DaySpaceTheme.colors.textPrimary else DaySpaceTheme.colors.textSecondary
                                     )
-                                    LinearProgressIndicator(
-                                        progress = { if (badge.unlocked) 1f else ratio },
-                                        color = tint,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(4.dp)
-                                            .clip(RoundedCornerShape(2.dp))
+                                    Text(
+                                        text = "${badge.currentValue}/${badge.targetValue}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = tint
                                     )
                                 }
+                                Text(
+                                    text = if (isEnglish) badge.descEn else badge.descVi,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = DaySpaceTheme.colors.textSecondary
+                                )
+                                LinearProgressIndicator(
+                                    progress = { if (badge.unlocked) 1f else ratio },
+                                    color = tint,
+                                    trackColor = DaySpaceTheme.colors.divider,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(3.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                )
                             }
+                        }
+                        if (idx < profile.achievements.lastIndex) {
+                            HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
                         }
                     }
                 }
@@ -878,58 +890,69 @@ fun TimeCapsuleSummaryCard(
     capsules: List<TimeCapsuleEntry>,
     isEnglish: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 20.dp
 ) {
     val now = System.currentTimeMillis()
     val readyCount = capsules.count { ApexBehavioralEngine.isTimeCapsuleUnlocked(it, now) && it.openedAtMillis == null }
     val sealedCount = capsules.count { !ApexBehavioralEngine.isTimeCapsuleUnlocked(it, now) }
     val primaryColor = MaterialTheme.colorScheme.primary
 
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = primaryColor.copy(alpha = 0.09f),
+    val statusText = when {
+        readyCount > 0 -> if (isEnglish) "$readyCount ready to open!" else "$readyCount thư đã đến ngày mở!"
+        sealedCount > 0 -> {
+            val minDays = capsules.filter { !ApexBehavioralEngine.isTimeCapsuleUnlocked(it, now) }
+                .minOfOrNull { ApexBehavioralEngine.daysUntilUnlock(it, now) } ?: 1L
+            if (isEnglish) "$sealedCount sealed · ${minDays}d left" else "$sealedCount đang niêm · còn ${minDays}n"
+        }
+        else -> if (isEnglish) "Send a sealed note to future self" else "Gửi thư niêm phong cho chính mình"
+    }
+
+    Row(
         modifier = modifier
-            .border(0.85.dp, primaryColor.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
-            .clip(RoundedCornerShape(18.dp))
+            .fillMaxWidth()
+            .bouncyPress(pressedScale = 0.985f)
             .clickable(onClick = onClick)
+            .padding(horizontal = horizontalPadding, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = if (readyCount > 0) Icons.Filled.LockOpen else Icons.Filled.MailOutline,
-                    contentDescription = null,
-                    tint = primaryColor,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = if (isEnglish) "Time Capsule" else "Hộp Thời Gian",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = DaySpaceTheme.colors.textPrimary,
-                    maxLines = 1
-                )
-            }
+        Icon(
+            imageVector = if (readyCount > 0) Icons.Filled.LockOpen else Icons.Filled.MailOutline,
+            contentDescription = null,
+            tint = if (readyCount > 0) primaryColor else DaySpaceTheme.colors.textSecondary,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.width(18.dp))
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = when {
-                    readyCount > 0 -> if (isEnglish) "$readyCount ready to open!" else "$readyCount thư đã đến ngày mở!"
-                    sealedCount > 0 -> {
-                        val minDays = capsules.filter { !ApexBehavioralEngine.isTimeCapsuleUnlocked(it, now) }
-                            .minOfOrNull { ApexBehavioralEngine.daysUntilUnlock(it, now) } ?: 1L
-                        if (isEnglish) "$sealedCount sealed · ${minDays}d left" else "$sealedCount đang niêm · còn ${minDays}n"
-                    }
-                    else -> if (isEnglish) "Write to your future self" else "Gửi thư cho chính mình"
-                },
+                text = if (isEnglish) "Time Capsule" else "Hộp Thời Gian",
+                style = MaterialTheme.typography.bodyLarge,
+                color = DaySpaceTheme.colors.textPrimary,
+                maxLines = 1
+            )
+            Text(
+                text = statusText,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (readyCount > 0) primaryColor else DaySpaceTheme.colors.textSecondary,
-                maxLines = 2
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
+        if (readyCount > 0) {
+            Text(
+                text = if (isEnglish) "Open" else "Mở thư",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = primaryColor,
+                modifier = Modifier.padding(end = 4.dp)
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = DaySpaceTheme.colors.textSecondary.copy(alpha = 0.6f),
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 
@@ -975,20 +998,20 @@ fun TimeCapsuleHubDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = 12.dp,
             modifier = modifier
                 .fillMaxWidth()
                 .imePadding()
                 .padding(horizontal = 16.dp, vertical = 20.dp)
-                .border(0.8.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(26.dp))
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 18.dp, end = 10.dp, top = 14.dp, bottom = 10.dp),
+                        .padding(start = 20.dp, end = 10.dp, top = 16.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1025,7 +1048,7 @@ fun TimeCapsuleHubDialog(
                         .fillMaxWidth()
                         .heightIn(max = 500.dp)
                         .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     AnimatedVisibility(visible = showComposer) {
@@ -1037,23 +1060,18 @@ fun TimeCapsuleHubDialog(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 guidedPrompts.forEach { prompt ->
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = primaryColor.copy(alpha = 0.08f),
+                                    Text(
+                                        text = prompt,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = primaryColor,
                                         modifier = Modifier
-                                            .border(0.7.dp, primaryColor.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(primaryColor.copy(alpha = 0.08f))
                                             .clickable {
                                                 draftMessage = if (draftMessage.isBlank()) "$prompt " else "$draftMessage\n$prompt "
                                             }
-                                    ) {
-                                        Text(
-                                            text = prompt,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = primaryColor,
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                                        )
-                                    }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
                                 }
                             }
                             OutlinedTextField(
@@ -1081,10 +1099,17 @@ fun TimeCapsuleHubDialog(
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 listOf(7, 30, 90, 365).forEach { d ->
-                                    FilterChip(
-                                        selected = lockDays == d,
-                                        onClick = { lockDays = d },
-                                        label = { Text(if (isEnglish) "${d}d" else "$d ngày") }
+                                    val selected = lockDays == d
+                                    Text(
+                                        text = if (isEnglish) "${d}d" else "$d ngày",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (selected) primaryColor else DaySpaceTheme.colors.textSecondary,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .background(if (selected) primaryColor.copy(alpha = 0.11f) else Color.Transparent)
+                                            .clickable { lockDays = d }
+                                            .padding(horizontal = 12.dp, vertical = 6.dp)
                                     )
                                 }
                             }
@@ -1102,7 +1127,7 @@ fun TimeCapsuleHubDialog(
                                     draftMessage = ""
                                     showComposer = false
                                 },
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(if (isEnglish) "Seal Wax & Lock Capsule" else "Đóng Dấu Sáp & Niêm Phong")
@@ -1118,127 +1143,123 @@ fun TimeCapsuleHubDialog(
                                 color = DaySpaceTheme.colors.textSecondary
                             )
                         } else {
-                            capsules.sortedBy { it.unlockAtMillis }.forEach { cap ->
+                            val sortedCapsules = capsules.sortedBy { it.unlockAtMillis }
+                            sortedCapsules.forEachIndexed { idx, cap ->
                                 val unlocked = ApexBehavioralEngine.isTimeCapsuleUnlocked(cap, now)
                                 val daysLeft = ApexBehavioralEngine.daysUntilUnlock(cap, now)
-                                Surface(
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (unlocked) primaryColor.copy(alpha = 0.08f) else DaySpaceTheme.colors.surfaceSubtle,
+                                Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .border(
-                                            0.85.dp,
-                                            if (unlocked) primaryColor.copy(alpha = 0.35f) else DaySpaceTheme.colors.divider,
-                                            RoundedCornerShape(16.dp)
-                                        )
+                                        .padding(vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Column(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        Box(
+                                            modifier = Modifier.size(28.dp),
+                                            contentAlignment = Alignment.Center
                                         ) {
-                                            Box(
-                                                modifier = Modifier.size(26.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                if (!unlocked) {
-                                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                                        drawCircle(color = waxRedColor.copy(alpha = 0.22f), radius = size.minDimension * 0.48f)
-                                                        drawCircle(
-                                                            color = waxRedColor,
-                                                            radius = size.minDimension * 0.38f,
-                                                            style = Stroke(width = 1.6.dp.toPx())
-                                                        )
-                                                    }
+                                            if (!unlocked) {
+                                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                                    drawCircle(color = waxRedColor.copy(alpha = 0.20f), radius = size.minDimension * 0.48f)
+                                                    drawCircle(
+                                                        color = waxRedColor,
+                                                        radius = size.minDimension * 0.38f,
+                                                        style = Stroke(width = 1.6.dp.toPx())
+                                                    )
                                                 }
-                                                Icon(
-                                                    imageVector = if (unlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
-                                                    contentDescription = null,
-                                                    tint = if (unlocked) primaryColor else waxRedColor,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
                                             }
-                                            Text(
-                                                text = cap.title,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = DaySpaceTheme.colors.textPrimary,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Text(
-                                                text = when {
-                                                    cap.openedAtMillis != null -> if (isEnglish) "Opened" else "Đã mở"
-                                                    unlocked -> if (isEnglish) "Ready!" else "Sẵn sàng!"
-                                                    else -> if (isEnglish) "${daysLeft}d left" else "Còn $daysLeft ngày"
-                                                },
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = if (unlocked) primaryColor else DaySpaceTheme.colors.textSecondary
+                                            Icon(
+                                                imageVector = if (unlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
+                                                contentDescription = null,
+                                                tint = if (unlocked) primaryColor else waxRedColor,
+                                                modifier = Modifier.size(14.dp)
                                             )
                                         }
-                                        if (!unlocked) {
+                                        Text(
+                                            text = cap.title,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = DaySpaceTheme.colors.textPrimary,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Text(
+                                            text = when {
+                                                cap.openedAtMillis != null -> if (isEnglish) "Opened" else "Đã mở"
+                                                unlocked -> if (isEnglish) "Ready!" else "Sẵn sàng!"
+                                                else -> if (isEnglish) "${daysLeft}d left" else "Còn $daysLeft ngày"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (unlocked) primaryColor else DaySpaceTheme.colors.textSecondary
+                                        )
+                                    }
+                                    if (!unlocked) {
+                                        Text(
+                                            text = if (isEnglish) "Wax-sealed until the timer reaches zero to protect future curiosity." else "Lá thư đang được niêm phong dấu sáp tới ngày hẹn để giữ trọn bất ngờ.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = DaySpaceTheme.colors.textSecondary
+                                        )
+                                    } else if (cap.openedAtMillis == null) {
+                                        TextButton(onClick = { onOpenCapsule(cap.id) }) {
                                             Text(
-                                                text = if (isEnglish) "Wax-sealed until the timer reaches zero to protect future curiosity." else "Lá thư đang được niêm phong dấu sáp tới ngày hẹn để giữ trọn bất ngờ.",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = DaySpaceTheme.colors.textSecondary
+                                                text = if (isEnglish) "Break Wax Seal & Read →" else "Bóc Dấu Sáp & Đọc Thư →",
+                                                fontWeight = FontWeight.Bold,
+                                                color = primaryColor
                                             )
-                                        } else if (cap.openedAtMillis == null) {
-                                            Button(
-                                                onClick = { onOpenCapsule(cap.id) },
-                                                shape = RoundedCornerShape(12.dp)
+                                        }
+                                    } else {
+                                        Text(
+                                            text = cap.message,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = DaySpaceTheme.colors.textPrimary
+                                        )
+                                        if (cap.reflectionReply.isNotBlank()) {
+                                            Text(
+                                                text = if (isEnglish) "Reply: ${cap.reflectionReply}" else "Hồi âm: ${cap.reflectionReply}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = primaryColor
+                                            )
+                                        } else if (replyDraftId == cap.id) {
+                                            OutlinedTextField(
+                                                value = replyText,
+                                                onValueChange = { replyText = it },
+                                                label = { Text(if (isEnglish) "Reply to your past self" else "Nhắn lại cho chính mình ngày ấy") },
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.End
                                             ) {
-                                                Text(if (isEnglish) "Break Wax Seal & Read" else "Bóc Dấu Sáp & Đọc Thư")
+                                                TextButton(onClick = { replyDraftId = null }) {
+                                                    Text(if (isEnglish) "Cancel" else "Hủy")
+                                                }
+                                                Button(
+                                                    enabled = replyText.isNotBlank(),
+                                                    onClick = {
+                                                        onReplyCapsule(cap.id, replyText.trim())
+                                                        replyDraftId = null
+                                                        replyText = ""
+                                                    },
+                                                    shape = RoundedCornerShape(10.dp)
+                                                ) {
+                                                    Text(if (isEnglish) "Save Reply" else "Lưu hồi âm")
+                                                }
                                             }
                                         } else {
-                                            Text(
-                                                text = cap.message,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = DaySpaceTheme.colors.textPrimary
-                                            )
-                                            if (cap.reflectionReply.isNotBlank()) {
-                                                Text(
-                                                    text = if (isEnglish) "Reply: ${cap.reflectionReply}" else "Hồi âm: ${cap.reflectionReply}",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = primaryColor
-                                                )
-                                            } else if (replyDraftId == cap.id) {
-                                                OutlinedTextField(
-                                                    value = replyText,
-                                                    onValueChange = { replyText = it },
-                                                    label = { Text(if (isEnglish) "Reply to your past self" else "Nhắn lại cho chính mình ngày ấy") },
-                                                    modifier = Modifier.fillMaxWidth()
-                                                )
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.End
-                                                ) {
-                                                    TextButton(onClick = { replyDraftId = null }) {
-                                                        Text(if (isEnglish) "Cancel" else "Hủy")
-                                                    }
-                                                    Button(
-                                                        enabled = replyText.isNotBlank(),
-                                                        onClick = {
-                                                            onReplyCapsule(cap.id, replyText.trim())
-                                                            replyDraftId = null
-                                                            replyText = ""
-                                                        }
-                                                    ) {
-                                                        Text(if (isEnglish) "Save Reply" else "Lưu hồi âm")
-                                                    }
-                                                }
-                                            } else {
-                                                TextButton(onClick = {
-                                                    replyDraftId = cap.id
-                                                    replyText = ""
-                                                }) {
-                                                    Text(if (isEnglish) "Reply to past self" else "Hồi âm lại quá khứ")
-                                                }
+                                            TextButton(onClick = {
+                                                replyDraftId = cap.id
+                                                replyText = ""
+                                            }) {
+                                                Text(if (isEnglish) "Reply to past self" else "Hồi âm lại quá khứ")
                                             }
                                         }
                                     }
+                                }
+                                if (idx < sortedCapsules.lastIndex) {
+                                    HorizontalDivider(thickness = 0.5.dp, color = DaySpaceTheme.colors.divider)
                                 }
                             }
                         }
@@ -1254,53 +1275,62 @@ fun FocusSanctuaryPreviewCard(
     blooms: List<SanctuaryBloom>,
     isEnglish: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 20.dp
 ) {
     val successColor = DaySpaceTheme.colors.success
     val completedCount = blooms.count { it.completed }
     val totalMins = blooms.filter { it.completed }.sumOf { it.minutes }
 
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = successColor.copy(alpha = 0.09f),
+    Row(
         modifier = modifier
-            .border(0.85.dp, successColor.copy(alpha = 0.28f), RoundedCornerShape(18.dp))
-            .clip(RoundedCornerShape(18.dp))
+            .fillMaxWidth()
+            .bouncyPress(pressedScale = 0.985f)
             .clickable(onClick = onClick)
+            .padding(horizontal = horizontalPadding, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Park,
-                    contentDescription = null,
-                    tint = successColor,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = if (isEnglish) "Sanctuary" else "Vườn Tập Trung",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = DaySpaceTheme.colors.textPrimary,
-                    maxLines = 1
-                )
-            }
+        Icon(
+            imageVector = Icons.Filled.Park,
+            contentDescription = null,
+            tint = if (completedCount > 0) successColor else DaySpaceTheme.colors.textSecondary,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(modifier = Modifier.width(18.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = if (isEnglish) "Focus Sanctuary" else "Vườn Tập Trung",
+                style = MaterialTheme.typography.bodyLarge,
+                color = DaySpaceTheme.colors.textPrimary,
+                maxLines = 1
+            )
             Text(
                 text = if (completedCount > 0) {
-                    if (isEnglish) "$completedCount blooms · ${totalMins}m deep" else "$completedCount mầm sáng · ${totalMins}p"
+                    if (isEnglish) "$completedCount blooms · ${totalMins}m deep focus" else "$completedCount mầm sáng · ${totalMins}p tập trung"
                 } else {
-                    if (isEnglish) "Grow a bloom every session" else "Mỗi phiên Flow mọc 1 mầm sáng"
+                    if (isEnglish) "Grow a botanical bloom every Flow session" else "Mỗi phiên Flow mọc một mầm sáng riêng"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = DaySpaceTheme.colors.textSecondary,
-                maxLines = 2
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
+        if (completedCount > 0) {
+            Text(
+                text = "$completedCount",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = successColor,
+                modifier = Modifier.padding(end = 4.dp)
+            )
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            contentDescription = null,
+            tint = DaySpaceTheme.colors.textSecondary.copy(alpha = 0.6f),
+            modifier = Modifier.size(18.dp)
+        )
     }
 }
 
@@ -1331,19 +1361,19 @@ fun FocusSanctuaryDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            shape = RoundedCornerShape(26.dp),
+            shape = RoundedCornerShape(24.dp),
             color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = 12.dp,
             modifier = modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 20.dp)
-                .border(0.8.dp, DaySpaceTheme.colors.divider, RoundedCornerShape(26.dp))
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 18.dp, end = 10.dp, top = 14.dp, bottom = 10.dp),
+                        .padding(start = 20.dp, end = 10.dp, top = 16.dp, bottom = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1370,30 +1400,47 @@ fun FocusSanctuaryDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
+                        .padding(horizontal = 20.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = filterThisMonth,
-                            onClick = { filterThisMonth = true },
-                            label = { Text(if (isEnglish) "This Month" else "Tháng này") }
-                        )
-                        FilterChip(
-                            selected = !filterThisMonth,
-                            onClick = { filterThisMonth = false },
-                            label = { Text(if (isEnglish) "All Time" else "Tất cả") }
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        listOf(
+                            true to (if (isEnglish) "This Month" else "Tháng này"),
+                            false to (if (isEnglish) "All Time" else "Tất cả")
+                        ).forEach { (monthOnly, label) ->
+                            val selected = filterThisMonth == monthOnly
+                            Column(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { filterThisMonth = monthOnly }
+                                    .padding(vertical = 4.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (selected) primaryColor else DaySpaceTheme.colors.textSecondary
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(36.dp)
+                                        .height(2.dp)
+                                        .clip(RoundedCornerShape(1.dp))
+                                        .background(if (selected) primaryColor else Color.Transparent)
+                                )
+                            }
+                        }
                     }
 
                     val dormantSproutColor = DaySpaceTheme.colors.textSecondary.copy(alpha = 0.45f)
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(196.dp)
-                            .border(0.8.dp, primaryColor.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
                     ) {
                         Canvas(modifier = Modifier.fillMaxSize()) {
                             val w = size.width
